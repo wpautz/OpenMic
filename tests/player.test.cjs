@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const {lyricState}=require('../app/static/js/player.js');
+const segments=[{start:1,end:3,words:[{start:1,end:2},{start:2,end:3}]},{start:5,end:6,words:[]}];
+assert.deepEqual(lyricState(segments,0),{index:-1,word:-1});
+assert.deepEqual(lyricState(segments,1),{index:0,word:0});
+assert.deepEqual(lyricState(segments,2),{index:0,word:1});
+assert.deepEqual(lyricState(segments,3),{index:-1,word:-1});
+assert.deepEqual(lyricState(segments,5),{index:1,word:-1});
+assert.deepEqual(lyricState(segments,6),{index:-1,word:-1});
+console.log('6 player boundary assertions passed');

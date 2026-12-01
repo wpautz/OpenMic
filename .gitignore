@@ -1,0 +1,53 @@
+# Local environments and configuration
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+/.aws/
+/.codex/
+*.pem
+*.key
+
+# Downloaded models, private songs, runtime data and prototype results
+/models/
+/output/
+/data/
+/test/
+*.sqlite
+*.sqlite3*
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+# Keep intentionally checked-in synthetic test fixtures eligible for versioning.
+!/tests/fixtures/**/*.wav
+!/tests/fixtures/**/*.mp3
+!/tests/fixtures/**/*.flac
+!/tests/fixtures/**/*.m4a
+!/tests/fixtures/**/*.ogg
+
+# Python tooling and build products
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+*.egg-info/
+/build/
+/dist/
+
+# Editor / operating-system files
+.DS_Store
+*.swp
+*.swo
+*~
