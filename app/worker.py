@@ -7,6 +7,7 @@ import threading
 import time
 from uuid import uuid4
 from app.config import Config
+from app.gpu import GpuAccessError
 from app.db import DB, now
 from app.services.songs import Songs
 from app.services.pipeline import Pipeline, preflight
@@ -19,9 +20,9 @@ class Worker:
     def __init__(self, config, pipeline=None):
         self.config, self.db = config, DB(config)
         self.songs = Songs(config, self.db)
-        self.pipeline = pipeline or Pipeline(config)
         self.token = str(uuid4())
         self.stopping = threading.Event()
+        self.pipeline = pipeline or Pipeline(config, cancelled=self.stopping.is_set)
         self.lock = None
         self.readiness = None
 
@@ -51,7 +52,7 @@ class Worker:
             c.execute("UPDATE songs SET status='failed',updated_at=? WHERE current_job_id IN (SELECT id FROM jobs WHERE status='running')", (now(),))
             c.execute("UPDATE jobs SET status='failed',stage='failed',finished_at=?,error_code='WORKER_INTERRUPTED',error_message='Worker stopped before completion; retry this song' WHERE status='running'", (now(),))
         self.songs.reconcile()
-        self.readiness = preflight(self.config)
+        self.readiness = preflight(self.config, gpu_access=self.config.gpu_provider == 'standalone')
         self.heartbeat()
 
     def release(self):
@@ -77,6 +78,8 @@ class Worker:
             return dict(j)
 
     def once(self):
+        if getattr(self.pipeline, 'gpu_blocked', False):
+            return False
         j = self.claim()
         if not j:
             return False
@@ -107,9 +110,19 @@ class Worker:
                 c.execute("UPDATE songs SET status='ready',generation=?,lyrics=?,lyrics_revision=1,updated_at=? WHERE id=?", (out.name,document,now(),song['id']))
                 c.execute("UPDATE jobs SET status='completed',stage='completed',finished_at=?,timings=? WHERE id=?", (now(),json.dumps(timings),j['id']))
         except Exception as exc:
-            self.pipeline.stop()
+            try:
+                self.pipeline.stop()
+            except Exception:
+                self.pipeline.gpu_blocked = True
+                exc = GpuAccessError('GPU_RELEASE_FAILED')
             code = 'JOB_TIMEOUT' if isinstance(exc,TimeoutError) else 'WORKER_INTERRUPTED' if self.stopping.is_set() else 'PIPELINE_FAILED'
             message = {'JOB_TIMEOUT':'Processing exceeded its time limit; retry or inspect local logs','WORKER_INTERRUPTED':'Worker stopped; retry this song','PIPELINE_FAILED':'Processing failed; run setup --check and inspect the private attempt log'}[code]
+            if isinstance(exc, GpuAccessError) and (not self.stopping.is_set() or exc.code == 'GPU_RELEASE_FAILED'):
+                code, message = exc.code, str(exc)
+            if getattr(self.pipeline, 'gpu_blocked', False):
+                self.readiness = {**self.readiness, 'ready': False,
+                                  'checks': {**self.readiness.get('checks', {}), 'gpu_access': False}}
+                self.heartbeat(j['id'])
             # Private diagnostics may contain local paths, never returned by API.
             with (out/'private.log').open('a') as f:
                 f.write(f'\n{type(exc).__name__}: {exc}\n')

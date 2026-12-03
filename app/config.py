@@ -26,11 +26,16 @@ class Config:
     device: str = field(default_factory=lambda: os.getenv('OPENMIC_DEVICE', 'cuda'))
     pipeline: str = field(default_factory=lambda: os.getenv('OPENMIC_PIPELINE', 'real'))
 
+    gpu_provider: str = field(default_factory=lambda: os.getenv('OPENMIC_GPU_PROVIDER', 'standalone'))
+    gpu_wait_timeout: float = field(default_factory=lambda: float(os.getenv('OPENMIC_GPU_WAIT_TIMEOUT_SECONDS', '900')))
+
     def __post_init__(self):
         self.data = self.data.resolve()
         self.models = self.models.resolve()
         self.db = self.db or path('OPENMIC_DB_PATH', str(self.data / 'openmic.sqlite3'))
-        if not all(math.isfinite(x) and x > 0 for x in (self.max_bytes, self.max_seconds, self.timeout, self.poll, self.lease)) or not 1 <= self.port <= 65535:
+        if not all(math.isfinite(x) and x > 0 for x in (self.max_bytes, self.max_seconds, self.timeout, self.poll, self.lease, self.gpu_wait_timeout)) or not 1 <= self.port <= 65535:
             raise ValueError('Configuration limits must be positive')
+        if not self.gpu_provider.strip():
+            raise ValueError('GPU provider must be standalone or an installed provider name')
         if self.device != 'cuda' or self.pipeline not in ('real', 'fake') or '*' in self.origins:
             raise ValueError('Only cuda and real/fake pipelines; explicit CORS origins required')

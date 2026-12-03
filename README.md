@@ -2,6 +2,10 @@
 
 Private local karaoke backend and dark magenta developer console. One trusted owner, one API process, one persistent worker; no authentication. Jose's separate React frontend is untouched. The original `openmic-test.sh`, AI environment, private songs, caches and prototype output are preserved.
 
+## Team collaboration
+
+New to GitHub? Follow the [beginner collaboration guide](docs/github-beginners-guide.md) for cloning, branches, commits, pull requests and reviews.
+
 ## Start
 
 ```bash
@@ -26,11 +30,23 @@ No arguments (or `run`) starts with a foreground controller; Ctrl-C shuts down i
 
 Restart always waits for the old processes and inference children to exit before launching replacements. It sends graceful termination, with bounded kill fallback for an unresponsive **verified OpenMic** process. A processing job interrupted by shutdown is retryable; queued jobs, completed songs and saved lyrics remain persisted. Only matching OpenMic commands from this repository and data directory are managed, with Linux PID start-time checks to guard against PID reuse. A listener belonging to another service is never killed. Control and supervisor locks serialize lifecycle commands and prevent duplicate supervisors. The original shell-launched instance can be discovered and stopped, so existing users do not need to find PIDs manually.
 
-Shutdown never cancels or restarts unrelated services. Stop the app before resuming unrelated GPU workloads. The owner must suspend Aimee manually before real inference; OpenMic does not coordinate GPU ownership with Hermes.
+Shutdown never cancels or restarts unrelated services. Stop the app before resuming unrelated GPU workloads. For standalone inference, the owner must make the GPU available manually before processing. An explicitly configured GPU provider can coordinate access with an external scheduler.
 
 For a laptop: `ssh -L 8000:127.0.0.1:8000 will@crusader1` (requires SSH hostname resolution), then visit the same local URL. No firewall/reverse proxy changes needed.
 
 The launcher optionally sources `.env` (trusted shell syntax). Copy `.env.example` if needed. Other commands take exported environment variables. All relative application paths resolve against this repository, not the working directory.
+
+## Command line interface
+
+Use `./openmic --help` to manage songs, generation jobs, lyrics, and downloads through the API:
+
+```bash
+./openmic health
+./openmic songs create test/Vienna.wav --title 'Vienna' --wait
+./openmic songs list --json
+```
+
+Every command has `--help`; `--json` provides structured output for scripts and future AI agents. See the [CLI guide](docs/cli.md) for commands, lyric editing, errors, and the agent contract.
 
 ## Setup and preserved dependencies
 
@@ -57,6 +73,12 @@ HTMX 2.0.4 is bundled with its zero-clause BSD license. Source: `https://unpkg.c
 See `.env.example`. Defaults: data `data/`, models `models/`, DB `data/openmic.sqlite3`, dev routes enabled, host `127.0.0.1`, port `8000`, no cross-origin access, max upload 104857600 bytes, max duration 900 seconds, job deadline 600 seconds, device `cuda`, worker poll 1 second and worker lease/readiness freshness 30 seconds. Numeric limits must be positive. There is no CPU fallback. `OPENMIC_PIPELINE=fake` explicitly selects a visibly labeled no-AI pipeline for development; it copies source audio to both stems and returns empty lyrics. Never represent fake output as separation.
 
 React origins can be set explicitly: `OPENMIC_CORS_ORIGINS=http://localhost:5173`. No wildcard or credentialed CORS. Host checks restrict the local instance to configured host and loopback names. State-changing browser requests validate Origin; HTML mutations also require a same-site CSRF cookie/header. CORS and the rights acknowledgement are not authentication or ownership verification.
+
+## Optional GPU scheduling
+
+OpenMic runs standalone by default; no scheduler configuration is needed. For a shared GPU, a separately installed adapter can coordinate access through the generic `openmic.gpu_providers` Python entry point. Set `OPENMIC_GPU_PROVIDER` to the adapter name to enable it. OpenMic waits for access, holds one grant across separation and transcription, and returns it after inference processes stop. Configured integrations never silently fall back to standalone operation.
+
+See [GPU provider setup and adapter contract](docs/gpu-providers.md) for configuration, lifecycle requirements, errors, and recovery. Agent plugins and scheduler-specific model switching remain separate projects.
 
 ## Storage, worker and recovery
 
@@ -100,7 +122,7 @@ See [acceptance results](docs/acceptance.md) for exact GPU/test/browser evidence
 
 Health 503 with worker offline: start the paired launcher; avoid duplicate workers. GPU unavailable: check `setup.sh --check` in the actual host environment; do not change drivers or force-unload another model. PIPELINE_FAILED: inspect the private attempt log and verify caches/dependencies, then retry in the console. JOB_TIMEOUT: inspect track length and local GPU availability. Artifacts are unavailable until ready. A stale lyric save returns 409; reload explicitly, keeping local edits until you choose to discard them.
 
-This MVP has no authentication, user authorization, rate limiting, TLS, multi-user isolation or automatic retention policy. Add these, proxy/body limits, abuse controls, backup/restore policy and copyright terms before public hosting. There is no cancellation, pitch/tempo control or GPU arbitration. Do not expose this local developer service publicly.
+This MVP has no authentication, user authorization, rate limiting, TLS, multi-user isolation or automatic retention policy. Add these, proxy/body limits, abuse controls, backup/restore policy and copyright terms before public hosting. There is no user-facing job cancellation or pitch/tempo control. Shared GPU scheduling requires an optional external provider. Do not expose this local developer service publicly.
 
 Git was initialized in place after adding ignore rules. The sandbox exposed an empty read-only `.git` mount, so initialization required host execution. No second repository, commit or remote push was created.
 # OpenMic

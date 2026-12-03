@@ -30,3 +30,27 @@ def test_edit_persistence(client,wav,worker,config):
 
 def test_empty():
     assert Lyrics(duration=1,language='en',revision=1,segments=[]).segments==[]
+
+def test_corrected_word_preserves_phrase_timing(client, wav, worker):
+    result = upload(client, wav)
+    worker.once()
+    url = '/api/songs/' + result['song']['id'] + '/lyrics'
+    current = client.get(url).json()
+    current['segments'] = [{'id': 1, 'start': 0, 'end': 1,
+                            'text': 'Hello wrong world', 'words': [
+        {'text': 'Hello ', 'start': 0, 'end': .2, 'probability': .9},
+        {'text': 'wrong ', 'start': .3, 'end': .6, 'probability': .8},
+        {'text': 'world', 'start': .7, 'end': 1, 'probability': .9}]}]
+    saved = client.put(url, json=current)
+    assert saved.status_code == 200
+    edited = saved.json()
+    edited['segments'][0]['text'] = 'Hello right world'
+    edited['segments'][0]['words'][1]['text'] = 'right '
+    edited['segments'][0]['words'][1]['end'] = .65
+    response = client.put(url, json=edited)
+    assert response.status_code == 200
+    reloaded = client.get(url).json()
+    words = reloaded['segments'][0]['words']
+    assert [(w['start'], w['end']) for w in words] == [(0, .2), (.3, .65), (.7, 1)]
+    assert words[1]['text'] == 'right '
+    assert words[1]['probability'] is None

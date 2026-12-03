@@ -14,7 +14,16 @@ def main():
         from faster_whisper.utils import download_model
         get_model('htdemucs')
         download_model('large-v3',output_dir=str(config.models/'whisper/large-v3'))
-    result = preflight(config)
+    result = preflight(config, gpu_access=config.gpu_provider == 'standalone')
+    if config.pipeline != 'fake' and config.gpu_provider != 'standalone':
+        from app.gpu import load_provider, GpuAccessError
+        try:
+            load_provider(config.gpu_provider)
+            result['checks']['gpu_provider'] = True
+        except GpuAccessError as exc:
+            result['checks']['gpu_provider'] = False
+            result['error'] = str(exc)
+        result['ready'] = all(result['checks'].values())
     print(json.dumps(result,indent=2))
     raise SystemExit(0 if result['ready'] else 1)
 
