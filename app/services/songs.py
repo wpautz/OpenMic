@@ -96,15 +96,15 @@ class Songs:
             upload_lock.close()
             await file.close()
 
-    def retry(self, sid):
-        self.get(sid)
+    def retry(self, sid, owner='local'):
+        self.get(sid, owner)
         with self.db.connect(True) as c:
-            s = c.execute('SELECT * FROM songs WHERE id=?', (sid,)).fetchone()
+            s = c.execute('SELECT * FROM songs WHERE id=? AND owner?', (identifier (sid), owner)).fetchone()
             if s['status'] != 'failed' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Only failed songs can be retried')
-            attempt = c.execute('SELECT MAX(attempt) FROM jobs WHERE song_id=?', (sid,)).fetchone()[0] + 1
-            jid = self.enqueue(c, sid, attempt)
-        return {'song': self.public(self.get(sid)), 'job': self.job(jid)}
+            attempt = c.execute('SELECT MAX(attempt) FROM jobs WHERE song_id=?', (identifier(sid),)).fetchone()[0] + 1
+            jid = self.enqueue(c, identifier(sid), attempt)
+        return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
 
     def ready(self, sid):
         s = self.get(sid)
