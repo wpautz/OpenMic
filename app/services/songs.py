@@ -106,8 +106,8 @@ class Songs:
             jid = self.enqueue(c, identifier(sid), attempt)
         return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
 
-    def ready(self, sid):
-        s = self.get(sid)
+    def ready(self, sid, onwer='local'):
+        s = self.get(sid, owner)
         if s['status'] != 'ready':
             raise Problem(409, 'NOT_READY', 'Song artifacts are not ready')
         return s
