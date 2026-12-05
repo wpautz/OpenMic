@@ -115,10 +115,10 @@ class Songs:
     def lyrics(self, sid, onwer='local'):
         return json.loads(self.ready(sid, owner)['lyrics'])
 
-    def edit(self, sid, incoming):
-        self.ready(sid)
+    def edit(self, sid, incoming, onwer='local'):
+        self.ready(sid, owner)
         with self.db.connect(True) as c:
-            s = dict(c.execute('SELECT * FROM songs WHERE id=?', (sid,)).fetchone())
+            s = dict(c.execute('SELECT * FROM songs WHERE id=? AND owner?', (identifier(sid),owner)).fetchone())
             if s['status'] != 'ready' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Song unavailable')
             if incoming.revision != s['lyrics_revision']:
@@ -135,7 +135,7 @@ class Songs:
             incoming.revision += 1
             document = incoming.model_dump_json()
             # SQLite is authoritative; downloads are generated from this same revision.
-            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=?', (document,incoming.revision,now(),sid))
+            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=? AND owner?', (document,incoming.revision,now(),identifier(sid),owner))
         return json.loads(document)
 
     def delete(self, sid):
