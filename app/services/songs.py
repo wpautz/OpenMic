@@ -31,11 +31,15 @@ class Songs:
         result['artifacts'] = {x: f'/api/songs/{s["id"]}/{x}' for x in ('instrumental', 'vocals', 'lyrics', 'metadata')} if s['status'] == 'ready' else None
         return result
 
-    def listing(self, limit=50, offset=0):
-        with self.db.connect() as c:
-            rows = c.execute('SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?', (self.owner, limit, offset)).fetchall()
-            total = c.execute('SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0', (self.owner,)).fetchone()[0]
-        return {'items': [self.public(dict(r)) for r in rows], 'total': total}
+    def listing(self, limit=50, offset=0, owner='local'):
+
+       with self.db.connect() as c:
+
+           rows = c.execute('SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?', (owner, limit, offset)).fetchall()
+
+           total = c.execute('SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0', (owner,)).fetchone()[0]
+
+      return {'items': [self.public(dict(r)) for r in rows], 'total': total}
 
     def job(self, jid):
         with self.db.connect() as c:
