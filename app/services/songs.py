@@ -16,9 +16,12 @@ class Songs:
     def __init__(self, config, db):
         self.config, self.db, self.storage = config, db, Storage(config)
 
-    def get(self, sid):
+    def get(self, sid, owner='local'):
         with self.db.connect() as c:
-            r = c.execute('SELECT * FROM songs WHERE id=? AND owner=? AND deleting=0', (identifier(sid), self.owner)).fetchone()
+            r = c.execute(
+                'SELECT * FROM songs WHERE id=? AND owner=? AND deleting=0',
+                (identifier(sid), owner)
+            ).fetchone()
         if not r:
             raise Problem(404, 'NOT_FOUND', 'Song not found')
         return dict(r)
