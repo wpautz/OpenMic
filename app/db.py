@@ -19,6 +19,8 @@ class DB:
               original_filename TEXT NOT NULL, duration_seconds REAL, created_at TEXT, updated_at TEXT,
               status TEXT, current_job_id TEXT, lyrics_revision INTEGER DEFAULT 0,
               lyrics TEXT, generation TEXT, deleting INTEGER DEFAULT 0);
+              CREATE INDEX IF NOT EXISTS songs_owner
+              ON songs(owner, created_at);
             CREATE TABLE IF NOT EXISTS jobs(
               id TEXT PRIMARY KEY, song_id TEXT REFERENCES songs(id) ON DELETE CASCADE,
               status TEXT, stage TEXT, created_at TEXT, started_at TEXT, finished_at TEXT,
