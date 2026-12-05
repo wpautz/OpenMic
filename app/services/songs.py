@@ -59,7 +59,7 @@ class Songs:
         c.execute('UPDATE songs SET status=?,current_job_id=?,updated_at=? WHERE id=?', ('queued', jid, t, sid))
         return jid
 
-    async def upload(self, file, title):
+    async def upload(self, file, title, owner='local'):
         filename = (file.filename or 'audio.wav').replace('\\', '/').split('/')[-1][:200]
         title = (title or Path(filename).stem).strip()
         if not title or len(title) > 200:
@@ -85,10 +85,10 @@ class Songs:
             (directory / 'upload.part').rename(directory / 'source.wav')
             with self.db.connect(True) as c:
                 t = now()
-                c.execute('INSERT INTO songs(id,owner,title,original_filename,duration_seconds,created_at,updated_at,status) VALUES(?,?,?,?,?,?,?,?)', (sid,self.owner,title,filename,duration,t,t,'queued'))
+                c.execute('INSERT INTO songs(id,owner,title,original_filename,duration_seconds,created_at,updated_at,status) VALUES(?,?,?,?,?,?,?,?)', (sid,owner,title,filename,duration,t,t,'queued'))
                 jid = self.enqueue(c, sid, 1)
             (directory / '.uploading').unlink(missing_ok=True)
-            return {'song': self.public(self.get(sid)), 'job': self.job(jid)}
+            return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
         except BaseException:
             self.storage.remove(sid)
             raise
