@@ -112,8 +112,8 @@ class Songs:
             raise Problem(409, 'NOT_READY', 'Song artifacts are not ready')
         return s
 
-    def lyrics(self, sid):
-        return json.loads(self.ready(sid)['lyrics'])
+    def lyrics(self, sid, onwer='local'):
+        return json.loads(self.ready(sid, owner)['lyrics'])
 
     def edit(self, sid, incoming):
         self.ready(sid)
