@@ -41,9 +41,9 @@ class Songs:
 
       return {'items': [self.public(dict(r)) for r in rows], 'total': total}
 
-    def job(self, jid):
+    def job(self, jid, owner='local'):
         with self.db.connect() as c:
-            r = c.execute('SELECT j.*,s.title,s.original_filename FROM jobs j JOIN songs s ON s.id=j.song_id WHERE j.id=? AND s.owner=? AND s.deleting=0', (identifier(jid), self.owner)).fetchone()
+           r = c.execute('SELECT j.*,s.title,s.original_filename FROM jobs j JOIN songs s ON s.id=j.song_id WHERE j.id=? AND s.owner=? AND s.deleting=0', (identifier(jid), owner)).fetchone()
         if not r:
             raise Problem(404, 'NOT_FOUND', 'Job not found')
         d = dict(r)
