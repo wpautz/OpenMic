@@ -10,8 +10,6 @@ from app.schemas import Lyrics
 from app.services.storage import Storage, Problem, identifier
 
 class Songs:
-    # The trusted local owner is explicit here for future authenticated ownership.
-    owner = 'local'
 
     def __init__(self, config, db):
         self.config, self.db, self.storage = config, db, Storage(config)
