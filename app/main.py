@@ -104,13 +104,13 @@ def create_app(config=None):
         return songs.job(str(jid),owner=user.subject)
 
     @app.post('/api/songs/{sid}/retry',status_code=202,response_model=EnqueuedResponse)
-    def retry(sid:UUID):
-        r = songs.retry(str(sid))
+    def retry(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        r = songs.retry(str(sid),owner=user.subject)
         return JSONResponse(r,202,headers={'Location':f'/api/jobs/{r["job"]["id"]}'})
 
     @app.delete('/api/songs/{sid}',status_code=204)
-    def delete(sid:UUID):
-        songs.delete(str(sid))
+    def delete(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        songs.delete(str(sid),owner=user.subject)
         return Response(status_code=204)
 
     @app.get('/api/songs/{sid}/lyrics',response_model=Lyrics)
