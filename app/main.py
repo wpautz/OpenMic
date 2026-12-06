@@ -2,7 +2,7 @@ import json
 import secrets
 from datetime import datetime, timezone
 from uuid import UUID
-from fastapi import FastAPI, Request, UploadFile, File, Form, Query
+from fastapi import FastAPI, Request, UploadFile, File, Form, Query, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.exceptions import HTTPException
 from app.config import Config, ROOT
+from app.auth import AuthenticatedUser, require_user
 from app.db import DB
 from app.schemas import Lyrics, SongResponse, JobResponse, EnqueuedResponse, LibraryResponse, HealthResponse
 from app.services.songs import Songs
