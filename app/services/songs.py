@@ -101,26 +101,26 @@ class Songs:
     def retry(self, sid, owner='local'):
         self.get(sid, owner)
         with self.db.connect(True) as c:
-            s = c.execute('SELECT * FROM songs WHERE id=? AND owner?', (identifier (sid), owner)).fetchone()
+            s = c.execute('SELECT * FROM songs WHERE id=? AND owner=?', (identifier(sid), owner)).fetchone()
             if s['status'] != 'failed' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Only failed songs can be retried')
             attempt = c.execute('SELECT MAX(attempt) FROM jobs WHERE song_id=?', (identifier(sid),)).fetchone()[0] + 1
             jid = self.enqueue(c, identifier(sid), attempt)
         return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
 
-    def ready(self, sid, onwer='local'):
+    def ready(self, sid, owner='local'):
         s = self.get(sid, owner)
         if s['status'] != 'ready':
             raise Problem(409, 'NOT_READY', 'Song artifacts are not ready')
         return s
 
-    def lyrics(self, sid, onwer='local'):
+    def lyrics(self, sid, owner='local'):
         return json.loads(self.ready(sid, owner)['lyrics'])
 
-    def edit(self, sid, incoming, onwer='local'):
+    def edit(self, sid, incoming, owner='local'):
         self.ready(sid, owner)
         with self.db.connect(True) as c:
-            s = dict(c.execute('SELECT * FROM songs WHERE id=? AND owner?', (identifier(sid),owner)).fetchone())
+            s = dict(c.execute('SELECT * FROM songs WHERE id=? AND owner=?', (identifier(sid),owner)).fetchone())
             if s['status'] != 'ready' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Song unavailable')
             if incoming.revision != s['lyrics_revision']:
@@ -137,11 +137,11 @@ class Songs:
             incoming.revision += 1
             document = incoming.model_dump_json()
             # SQLite is authoritative; downloads are generated from this same revision.
-            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=? AND owner?', (document,incoming.revision,now(),identifier(sid),owner))
+            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=? AND owner=?', (document,incoming.revision,now(),identifier(sid),owner))
         return json.loads(document)
 
     def delete(self, sid, owner='local'):
-        self.get(sid, onwer)
+        self.get(sid, owner)
         with self.db.connect(True) as c:
             s = c.execute('SELECT status FROM songs WHERE id=? AND owner=?', (identifier(sid),owner)).fetchone()
             if s['status'] in ('queued', 'processing'):
