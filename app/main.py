@@ -23,7 +23,7 @@ def create_app(config=None):
     db = DB(config)
     songs = Songs(config,db)
     songs.reconcile()
-    app = FastAPI(title='OpenMic local API',version='1.0.0',description='Trusted single-owner local development instance. No authentication. Times are seconds.')
+    app = FastAPI(title='OpenMic API',version='1.0.0',description='Google-authenticated API with owner-scoped song access. Times are seconds.')
     app.state.songs, app.state.config = songs,config
     templates = Jinja2Templates(directory=ROOT/'app/templates')
     app.mount('/static',StaticFiles(directory=ROOT/'app/static'),name='static')
