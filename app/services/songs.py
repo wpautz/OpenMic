@@ -138,16 +138,16 @@ class Songs:
             c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=? AND owner?', (document,incoming.revision,now(),identifier(sid),owner))
         return json.loads(document)
 
-    def delete(self, sid):
-        self.get(sid)
+    def delete(self, sid, owner='local'):
+        self.get(sid, onwer)
         with self.db.connect(True) as c:
-            s = c.execute('SELECT status FROM songs WHERE id=?', (sid,)).fetchone()
+            s = c.execute('SELECT status FROM songs WHERE id=? AND owner=?', (identifier(sid),owner)).fetchone()
             if s['status'] in ('queued', 'processing'):
                 raise Problem(409, 'ACTIVE_JOB', 'Wait for processing to finish before deleting')
-            c.execute('UPDATE songs SET deleting=1 WHERE id=?', (sid,))
-        self.storage.remove(sid)
+            c.execute('UPDATE songs SET deleting=1 WHERE id=? AND owner=?', (identifier(sid),owner))
+        self.storage.remove(identifier(sid))
         with self.db.connect(True) as c:
-            c.execute('DELETE FROM songs WHERE id=? AND deleting=1', (sid,))
+            c.execute('DELETE FROM songs WHERE id=? AND owner=? AND deleting=1', (identifier(sid),owner))
 
     def reconcile(self):
         with self.db.connect() as c:
