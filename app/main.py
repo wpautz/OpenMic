@@ -87,13 +87,13 @@ def create_app(config=None):
         return JSONResponse(d,200 if d['status']=='ready' else 503)
 
     @app.post('/api/songs',status_code=202,response_model=EnqueuedResponse)
-    async def upload(file: UploadFile=File(...), title: str|None=Form(None)):
-        result = await songs.upload(file,title)
+    async def upload(file: UploadFile=File(...), title: str|None=Form(None),user: AuthenticatedUser=Depends(require_user)):
+        result = await songs.upload(file,title,owner=user.subject)
         return JSONResponse(result,202,headers={'Location':f'/api/jobs/{result["job"]["id"]}'})
 
     @app.get('/api/songs',response_model=LibraryResponse)
-    def listing(limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0)):
-        return songs.listing(limit,offset)
+    def listing(limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),user: AuthenticatedUser=Depends(require_user)):
+        return songs.listing(limit,offset,owner=user.subject)
 
     @app.get('/api/songs/{sid}',response_model=SongResponse)
     def detail(sid:UUID):
