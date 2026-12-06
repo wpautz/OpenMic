@@ -30,14 +30,18 @@ class Songs:
         return result
 
     def listing(self, limit=50, offset=0, owner='local'):
+        with self.db.connect() as c:
+            rows = c.execute(
+                'SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?',
+                (owner, limit, offset)
+            ).fetchall()
 
-       with self.db.connect() as c:
+            total = c.execute(
+                'SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0',
+                (owner,)
+            ).fetchone()[0]
 
-           rows = c.execute('SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?', (owner, limit, offset)).fetchall()
-
-           total = c.execute('SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0', (owner,)).fetchone()[0]
-
-      return {'items': [self.public(dict(r)) for r in rows], 'total': total}
+        return {'items': [self.public(dict(r)) for r in rows], 'total': total}
 
     def job(self, jid, owner='local'):
         with self.db.connect() as c:
