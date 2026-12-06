@@ -96,12 +96,12 @@ def create_app(config=None):
         return songs.listing(limit,offset,owner=user.subject)
 
     @app.get('/api/songs/{sid}',response_model=SongResponse)
-    def detail(sid:UUID):
-        return songs.public(songs.get(str(sid)))
+    def detail(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        return songs.public(songs.get(str(sid),owner=user.subject))
 
     @app.get('/api/jobs/{jid}',response_model=JobResponse)
-    def job(jid:UUID):
-        return songs.job(str(jid))
+    def job(jid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        return songs.job(str(jid),owner=user.subject)
 
     @app.post('/api/songs/{sid}/retry',status_code=202,response_model=EnqueuedResponse)
     def retry(sid:UUID):
