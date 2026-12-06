@@ -122,19 +122,19 @@ def create_app(config=None):
         return songs.edit(str(sid),document,owner=user.subject)
 
     @app.get('/api/songs/{sid}/metadata')
-    def metadata(sid:UUID):
-        return json.loads(songs.storage.artifact(songs.ready(str(sid)),'metadata.json').read_text())
+    def metadata(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        return json.loads(songs.storage.artifact(songs.ready(str(sid),owner=user.subject),'metadata.json').read_text())
 
     @app.get('/api/songs/{sid}/instrumental',response_class=FileResponse)
-    def instrumental(sid:UUID):
-        return audio(str(sid),'instrumental.wav')
+    def instrumental(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        return audio(str(sid),'instrumental.wav',user.subject)
 
     @app.get('/api/songs/{sid}/vocals',response_class=FileResponse)
-    def vocals(sid:UUID):
-        return audio(str(sid),'vocals.wav')
+    def vocals(sid:UUID,user: AuthenticatedUser=Depends(require_user))
+        return audio(str(sid),'vocals.wav',user.subject)
 
-    def audio(sid,name):
-        return FileResponse(songs.storage.artifact(songs.ready(sid),name),media_type='audio/wav',filename=name,content_disposition_type='inline')
+    def audio(sid,name,owner):
+        return FileResponse(songs.storage.artifact(songs.ready(sid,owner=owner),name),media_type='audio/wav',filename=name,content_disposition_type='inline')
 
     def render(request,name,**context):
         token = request.cookies.get('csrf') or secrets.token_urlsafe(32)
