@@ -1,3 +1,5 @@
+import asyncio
+
 from dataclasses import dataclass
 
 from fastapi import Depends, Request
@@ -19,7 +21,7 @@ class AuthenticatedUser:
     name: str | None = None
 
 
-def require_user(
+async def require_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ):
@@ -36,7 +38,8 @@ def require_user(
         )
 
     try:
-        claims = id_token.verify_oauth2_token(
+        claims = await asyncio.to_thread(
+            id_token.verify_oauth2_token,
             credentials.credentials,
             GoogleRequest(),
             config.google_client_id
