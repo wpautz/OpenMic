@@ -10,15 +10,16 @@ from app.schemas import Lyrics
 from app.services.storage import Storage, Problem, identifier
 
 class Songs:
-    # The trusted local owner is explicit here for future authenticated ownership.
-    owner = 'local'
 
     def __init__(self, config, db):
         self.config, self.db, self.storage = config, db, Storage(config)
 
-    def get(self, sid):
+    def get(self, sid, owner='local'):
         with self.db.connect() as c:
-            r = c.execute('SELECT * FROM songs WHERE id=? AND owner=? AND deleting=0', (identifier(sid), self.owner)).fetchone()
+            r = c.execute(
+                'SELECT * FROM songs WHERE id=? AND owner=? AND deleting=0',
+                (identifier(sid), owner)
+            ).fetchone()
         if not r:
             raise Problem(404, 'NOT_FOUND', 'Song not found')
         return dict(r)
@@ -28,15 +29,23 @@ class Songs:
         result['artifacts'] = {x: f'/api/songs/{s["id"]}/{x}' for x in ('instrumental', 'vocals', 'lyrics', 'metadata')} if s['status'] == 'ready' else None
         return result
 
-    def listing(self, limit=50, offset=0):
+    def listing(self, limit=50, offset=0, owner='local'):
         with self.db.connect() as c:
-            rows = c.execute('SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?', (self.owner, limit, offset)).fetchall()
-            total = c.execute('SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0', (self.owner,)).fetchone()[0]
+            rows = c.execute(
+                'SELECT * FROM songs WHERE owner=? AND deleting=0 ORDER BY created_at DESC LIMIT ? OFFSET ?',
+                (owner, limit, offset)
+            ).fetchall()
+
+            total = c.execute(
+                'SELECT COUNT(*) FROM songs WHERE owner=? AND deleting=0',
+                (owner,)
+            ).fetchone()[0]
+
         return {'items': [self.public(dict(r)) for r in rows], 'total': total}
 
-    def job(self, jid):
+    def job(self, jid, owner='local'):
         with self.db.connect() as c:
-            r = c.execute('SELECT j.*,s.title,s.original_filename FROM jobs j JOIN songs s ON s.id=j.song_id WHERE j.id=? AND s.owner=? AND s.deleting=0', (identifier(jid), self.owner)).fetchone()
+           r = c.execute('SELECT j.*,s.title,s.original_filename FROM jobs j JOIN songs s ON s.id=j.song_id WHERE j.id=? AND s.owner=? AND s.deleting=0', (identifier(jid), owner)).fetchone()
         if not r:
             raise Problem(404, 'NOT_FOUND', 'Job not found')
         d = dict(r)
@@ -52,7 +61,7 @@ class Songs:
         c.execute('UPDATE songs SET status=?,current_job_id=?,updated_at=? WHERE id=?', ('queued', jid, t, sid))
         return jid
 
-    async def upload(self, file, title):
+    async def upload(self, file, title, owner='local'):
         filename = (file.filename or 'audio.wav').replace('\\', '/').split('/')[-1][:200]
         title = (title or Path(filename).stem).strip()
         if not title or len(title) > 200:
@@ -78,10 +87,10 @@ class Songs:
             (directory / 'upload.part').rename(directory / 'source.wav')
             with self.db.connect(True) as c:
                 t = now()
-                c.execute('INSERT INTO songs(id,owner,title,original_filename,duration_seconds,created_at,updated_at,status) VALUES(?,?,?,?,?,?,?,?)', (sid,self.owner,title,filename,duration,t,t,'queued'))
+                c.execute('INSERT INTO songs(id,owner,title,original_filename,duration_seconds,created_at,updated_at,status) VALUES(?,?,?,?,?,?,?,?)', (sid,owner,title,filename,duration,t,t,'queued'))
                 jid = self.enqueue(c, sid, 1)
             (directory / '.uploading').unlink(missing_ok=True)
-            return {'song': self.public(self.get(sid)), 'job': self.job(jid)}
+            return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
         except BaseException:
             self.storage.remove(sid)
             raise
@@ -89,29 +98,29 @@ class Songs:
             upload_lock.close()
             await file.close()
 
-    def retry(self, sid):
-        self.get(sid)
+    def retry(self, sid, owner='local'):
+        self.get(sid, owner)
         with self.db.connect(True) as c:
-            s = c.execute('SELECT * FROM songs WHERE id=?', (sid,)).fetchone()
+            s = c.execute('SELECT * FROM songs WHERE id=? AND owner=?', (identifier(sid), owner)).fetchone()
             if s['status'] != 'failed' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Only failed songs can be retried')
-            attempt = c.execute('SELECT MAX(attempt) FROM jobs WHERE song_id=?', (sid,)).fetchone()[0] + 1
-            jid = self.enqueue(c, sid, attempt)
-        return {'song': self.public(self.get(sid)), 'job': self.job(jid)}
+            attempt = c.execute('SELECT MAX(attempt) FROM jobs WHERE song_id=?', (identifier(sid),)).fetchone()[0] + 1
+            jid = self.enqueue(c, identifier(sid), attempt)
+        return {'song': self.public(self.get(sid, owner)), 'job': self.job(jid, owner)}
 
-    def ready(self, sid):
-        s = self.get(sid)
+    def ready(self, sid, owner='local'):
+        s = self.get(sid, owner)
         if s['status'] != 'ready':
             raise Problem(409, 'NOT_READY', 'Song artifacts are not ready')
         return s
 
-    def lyrics(self, sid):
-        return json.loads(self.ready(sid)['lyrics'])
+    def lyrics(self, sid, owner='local'):
+        return json.loads(self.ready(sid, owner)['lyrics'])
 
-    def edit(self, sid, incoming):
-        self.ready(sid)
+    def edit(self, sid, incoming, owner='local'):
+        self.ready(sid, owner)
         with self.db.connect(True) as c:
-            s = dict(c.execute('SELECT * FROM songs WHERE id=?', (sid,)).fetchone())
+            s = dict(c.execute('SELECT * FROM songs WHERE id=? AND owner=?', (identifier(sid),owner)).fetchone())
             if s['status'] != 'ready' or s['deleting']:
                 raise Problem(409, 'INVALID_STATE', 'Song unavailable')
             if incoming.revision != s['lyrics_revision']:
@@ -128,19 +137,19 @@ class Songs:
             incoming.revision += 1
             document = incoming.model_dump_json()
             # SQLite is authoritative; downloads are generated from this same revision.
-            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=?', (document,incoming.revision,now(),sid))
+            c.execute('UPDATE songs SET lyrics=?,lyrics_revision=?,updated_at=? WHERE id=? AND owner=?', (document,incoming.revision,now(),identifier(sid),owner))
         return json.loads(document)
 
-    def delete(self, sid):
-        self.get(sid)
+    def delete(self, sid, owner='local'):
+        self.get(sid, owner)
         with self.db.connect(True) as c:
-            s = c.execute('SELECT status FROM songs WHERE id=?', (sid,)).fetchone()
+            s = c.execute('SELECT status FROM songs WHERE id=? AND owner=?', (identifier(sid),owner)).fetchone()
             if s['status'] in ('queued', 'processing'):
                 raise Problem(409, 'ACTIVE_JOB', 'Wait for processing to finish before deleting')
-            c.execute('UPDATE songs SET deleting=1 WHERE id=?', (sid,))
-        self.storage.remove(sid)
+            c.execute('UPDATE songs SET deleting=1 WHERE id=? AND owner=?', (identifier(sid),owner))
+        self.storage.remove(identifier(sid))
         with self.db.connect(True) as c:
-            c.execute('DELETE FROM songs WHERE id=? AND deleting=1', (sid,))
+            c.execute('DELETE FROM songs WHERE id=? AND owner=? AND deleting=1', (identifier(sid),owner))
 
     def reconcile(self):
         with self.db.connect() as c:
