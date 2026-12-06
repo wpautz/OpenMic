@@ -182,7 +182,7 @@ def create_app(config=None):
     @app.get('/dev/songs/{sid}',include_in_schema=False)
     def dev_song(request:Request,sid:UUID):
         s = songs.get(str(sid))
-        return render(request,'song.html',song=songs.public(s),job=songs.job(s['current_job_id']),lyrics=songs.lyrics(str(sid)) if s['status']=='ready' else None,metadata=metadata(sid) if s['status']=='ready' else None)
+        return render(request,'song.html',song=songs.public(s),job=songs.job(s['current_job_id']),lyrics=songs.lyrics(str(sid)) if s['status']=='ready' else None,metadata=json.loads(songs.storage.artifact(songs.ready(str(sid),owner='local'),'metadata.json').read_text()) if s['status']=='ready' else None)
 
     return app
 
