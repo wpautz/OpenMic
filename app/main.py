@@ -130,7 +130,7 @@ def create_app(config=None):
         return audio(str(sid),'instrumental.wav',user.subject)
 
     @app.get('/api/songs/{sid}/vocals',response_class=FileResponse)
-    def vocals(sid:UUID,user: AuthenticatedUser=Depends(require_user))
+    def vocals(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
         return audio(str(sid),'vocals.wav',user.subject)
 
     def audio(sid,name,owner):
