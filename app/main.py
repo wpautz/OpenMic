@@ -26,7 +26,7 @@ def create_app(config=None):
     app.state.songs, app.state.config = songs,config
     templates = Jinja2Templates(directory=ROOT/'app/templates')
     app.mount('/static',StaticFiles(directory=ROOT/'app/static'),name='static')
-    app.add_middleware(CORSMiddleware,allow_origins=config.origins,allow_methods=['GET','POST','PUT','DELETE'],allow_headers=['Content-Type'],allow_credentials=False)
+    app.add_middleware(CORSMiddleware,allow_origins=config.origins,allow_methods=['GET','POST','PUT','DELETE'],allow_headers=['Content-Type','Authorization'],allow_credentials=False)
 
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','[::1]','testserver',config.host])
 
