@@ -114,12 +114,12 @@ def create_app(config=None):
         return Response(status_code=204)
 
     @app.get('/api/songs/{sid}/lyrics',response_model=Lyrics)
-    def lyrics(sid:UUID):
-        return songs.lyrics(str(sid))
+    def lyrics(sid:UUID,user: AuthenticatedUser=Depends(require_user)):
+        return songs.lyrics(str(sid),owner=user.subject)
 
     @app.put('/api/songs/{sid}/lyrics',response_model=Lyrics)
-    def edit(sid:UUID,document:Lyrics):
-        return songs.edit(str(sid),document)
+    def edit(sid:UUID,document:Lyrics,user: AuthenticatedUser=Depends(require_user)):
+        return songs.edit(str(sid),document,owner=user.subject)
 
     @app.get('/api/songs/{sid}/metadata')
     def metadata(sid:UUID):
