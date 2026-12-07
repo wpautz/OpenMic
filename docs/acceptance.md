@@ -50,3 +50,21 @@ No React changes, model/driver upgrades, Aimee configuration changes, unrelated 
 Added `bash scripts/run-dev.sh start|stop|restart|status` and foreground `run` (the no-argument default). Verified adoption/restart of the previous shell-launched live instance, stop with no remaining OpenMic processes, port release for restart, and background startup with the original Vienna and lyric revision 4 intact. No unrelated services or new GPU inference were used for lifecycle verification.
 
 Final regression suite after lifecycle changes: **35 passed, 1 deprecation warning in 6.70s**. Added real-process tests using temporary storage/fake inference for start/restart/stop, duplicate start, data persistence, idempotent stop, status, foreground Ctrl-C, PID start-time protection, unrelated listener safety, and orphan inference process cleanup. Lifecycle controls serialize concurrent commands and never use a port-based kill or broad process-name kill.
+
+
+## Phrase editor follow-up — December 6, 2026
+
+Implemented manual word insertion/deletion, contiguous selections, phrase split/merge, neighboring phrase movement, editable boundaries, fixed-scale timing handles with zoom, exact times, draft undo/redo and bounded vocals/instrumental previews. The persisted JSON/API shape is unchanged. Saving matches unchanged word confidence across phrase and index changes.
+
+Verification: **78 Python tests passed** (one existing Starlette deprecation warning), plus the player and editor Node suites. Synthetic fixtures cover the reported three-phrase correction sequence, unchanged timestamps, insertion gaps, invalid edits, revision-safe history, interval playback replacement/errors, and first-use metadata loading. API checks cover structural persistence, stale revisions and confidence preservation.
+
+Browser review used disposable synthetic lyrics and a silent WAV, with no edits to stored songs: deleted a stray leading word, split a phrase across an instrumental gap, checked keyboard navigation and the layout at 390 px width. Both stems automatically paused after a selected interval of 1.00–1.20 seconds; observed media positions were 1.205833 and 1.203393 seconds. The first-load preview issue found during that review was fixed and covered by an editor regression test. Browser console inspection reported no errors at the inspected point. This is a browser smoke check, not an exhaustive accessibility/device audit.
+
+Real-song audition and subjective timing/alignment quality remain owner acceptance. No new GPU inference, active-service restart or stored lyric correction was performed for this change.
+
+
+### Focused workspace redesign
+
+Replaced repeated per-phrase forms with a compact phrase navigator and one active editing workspace. Readable lyric words are the primary selection surface. Phrase playback is prominent; selected word text and exact two-decimal times are grouped together. A single proportional timing strip has draggable endpoint handles, with keyboard and zoom support. Phrase options, phrase text editing and insertion are expandable controls. On narrow screens the phrase navigator becomes a horizontal strip. Static asset URLs are versioned to prevent the old editor script/styles being reused with the new template.
+
+The player/editor Node suites and **14 lyric API/developer-page tests** passed. Browser smoke checks covered phrase navigation, deletion, splitting with automatic focus of the new phrase, 0.01-second keyboard timing, bounded vocal playback and a 390 px responsive viewport without page overflow. Existing saved lyrics and running backend services were not changed.

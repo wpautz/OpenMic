@@ -7,7 +7,7 @@ Base URL defaults to `http://127.0.0.1:8000`. React remains an independent appli
 1. POST `/api/songs` with `FormData`: `file` is a WAV; optional `title` is 1–200 characters. Let the browser set multipart Content-Type/boundary. Rights acknowledgement is a console policy; the REST API does not verify copyright ownership.
 2. A 202 response contains `{song, job}` and Location `/api/jobs/<job.id>`. Keep both IDs; duplicate filenames create different songs.
 3. Poll `/api/jobs/<id>` roughly once per second while queued/running. Show the returned `stage`: queued, separating, transcribing, finalizing, completed or failed. No numeric progress estimate exists. Stop polling on completed/failed; GET the song to refresh its URLs.
-4. Ready songs expose relative `artifacts` URLs. Resolve them against the API base URL, not the React host. Use instrumental as the player's master clock, vocals as an independent preview, lyrics as JSON and metadata for diagnostics.
+4. Ready songs expose relative `artifacts` URLs. Resolve them against the API base URL, not the React host. Use the currently playing stem as the lyric clock, vocals as the default editing preview, lyrics as JSON and metadata for diagnostics.
 
 ```js
 const base = 'http://127.0.0.1:8000';
@@ -48,3 +48,10 @@ Errors use `{"error":{"code":"STABLE_CODE","message":"Readable explanation","det
 GET `/api/health` returns 200 when worker heartbeat is fresh and cached prerequisites ready, otherwise 503. `runtime.mode` explicitly identifies fake mode; do not present fake results as GPU inference. Runtime readiness is not a guarantee of future free GPU memory.
 
 Set `OPENMIC_CORS_ORIGINS=http://localhost:5173` (or your exact origin) on the backend. Defaults permit no cross-origin fetch. Credentials are disabled; this single trusted local instance has no login. Unsafe browser requests from unconfigured origins are rejected. Same-origin console forms use CSRF cookie/header; React uses the REST API and explicit allowed Origin. Before public use, authentication and per-user authorization/storage scoping must be implemented; the local service's explicit owner is `local`.
+
+
+### Phrase editing
+
+The developer editor calls segments “phrases”; the API shape remains unchanged. Send the complete edited document through the existing revision-checked PUT. Splits allocate a new unique ID, while retained phrases keep their IDs. Display numbers are independent of IDs. Splitting, merging and moving words preserve word timestamps and derive phrase text from the resulting words. Existing overlapping transcripts can be loaded, but structural edits must not introduce ambiguous phrase overlaps. Recognition confidence follows unchanged text/timestamp matches across phrase moves; edited, newly inserted or retimed words have null confidence.
+
+Editor previews default to isolated vocals and offer instrumental playback. Seek to the selected interval's absolute start and stop at its end; do not interpret timer ticks as audio time. Editing, changing the source, reloading, and starting another preview interrupt the prior preview. Loading and play failures must leave the draft intact. Local undo history stores segment snapshots without rolling back server revisions.

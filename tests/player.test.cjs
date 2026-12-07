@@ -27,3 +27,48 @@ for(const text of ['new Hello wrong world','Hello wrong world added','all replac
 }
 assert.deepEqual(wordBounds({start:0,end:5,words:corrected},1),{startMin:1,startMax:3,endMin:2.2,endMax:4});
 console.log('Lyric correction, insertion, deletion and timing bounds passed');
+const {editPhrase,validateDraft,DraftHistory,IntervalPreview}=require('../app/static/js/player.js');
+const word=(text,start,end)=>({text,start,end,probability:.9});
+const fixture={duration:60,language:'en',revision:1,segments:[
+ {id:1,start:18.88,end:22.68,text:'First phrase',words:[word('First ',18.88,20),word('phrase',21,22.68)]},
+ {id:2,start:22.68,end:39.16,text:'error Thought ends Next thought',words:[word('error ',22.68,22.84),word('Thought ',27.64,30),word('ends ',30,31.22),word('Next ',36.52,38),word('thought',38,39.16)]},
+ {id:3,start:39.16,end:43,text:'continues here New verse',words:[word('continues ',39.16,40),word('here ',40,40.6),word('New ',42,42.5),word('verse',42.5,43)]}
+]};
+let edited=editPhrase(fixture,'deleteWords',1,0);
+assert.equal(edited.segments[1].start,27.64);
+edited=editPhrase(edited,'split',1,2);
+assert.deepEqual(edited.segments.slice(1,3).map(s=>[s.start,s.end]),[[27.64,31.22],[36.52,39.16]]);
+edited=editPhrase(edited,'previous',3,0,1);
+assert.equal(edited.segments[2].text,'Next thought continues here');
+assert.equal(edited.segments[2].end,40.6);
+assert.equal(edited.segments[3].start,42);
+assert.deepEqual(fixture.segments[1].words[0],word('error ',22.68,22.84));
+const retained=edited.segments.flatMap(s=>s.words);
+for(const w of retained){const old=fixture.segments.flatMap(s=>s.words).find(x=>x.text.trim()===w.text.trim());assert.equal(w.start,old.start);assert.equal(w.end,old.end);}
+assert.equal(new Set(edited.segments.map(s=>s.id)).size,4);
+assert.equal(editPhrase(edited,'merge',1).segments.length,3);
+assert.throws(()=>editPhrase(edited,'previous',2,1,2),/edge/);
+assert.throws(()=>editPhrase(edited,'split',1,0),/first word/);
+assert.throws(()=>editPhrase(edited,'insert',2,1,0,{text:'added'}),/positive interval/);
+const inserted=editPhrase(edited,'insert',0,1,0,{text:'new extra'});
+assert.deepEqual(inserted.segments[0].words.slice(1,3).map(w=>[w.start,w.end]),[[20,20.5],[20.5,21]]);
+assert.equal(inserted.segments[0].words[1].probability,null);
+const empty=editPhrase({duration:10,language:'en',revision:1,segments:[]},'addPhrase',-1);
+assert.equal(editPhrase(empty,'insert',0,0,0,{text:'hello world'}).segments[0].text,'hello world');
+assert.equal(editPhrase(empty,'deletePhrase',0).segments.length,0);
+const hist=new DraftHistory(fixture);hist.commit(edited);assert(hist.dirty);hist.undo();assert(!hist.dirty);hist.redo();assert(hist.dirty);
+hist.accept({...hist.document,revision:2});hist.undo();assert.equal(hist.document.revision,2);assert(hist.dirty);hist.redo();assert(!hist.dirty);
+assert.throws(()=>validateDraft({...fixture,segments:[{...fixture.segments[0],start:22}]}),/contained/);
+const overlap=structuredClone(fixture);overlap.segments[1].words[2].end=37;
+assert.throws(()=>editPhrase(overlap,'split',1,3),/overlap/);
+console.log('Phrase structure, retained timing, insertion, validation and revision-safe history passed');
+class Media extends EventTarget{constructor(){super();this.readyState=1;this.currentTime=0;this.paused=true;}pause(){this.paused=true;}async play(){this.paused=false;}}
+(async()=>{
+ const a=new Media(),b=new Media(),p=new IntervalPreview([a,b]);
+ await p.play(a,2,3);assert.equal(a.currentTime,2);assert(!a.paused);a.currentTime=3;a.dispatchEvent(new Event('timeupdate'));assert(a.paused);assert.equal(p.current,null);
+ await p.play(a,1,2);await p.play(b,4,5);assert(a.paused);assert(!b.paused);assert.equal(p.current.audio,b);
+ b.dispatchEvent(new Event('error'));assert(b.paused);assert.equal(p.current,null);
+ await assert.rejects(p.play(a,3,2),/positive/);
+ a.play=async()=>{throw Error('blocked');};await assert.rejects(p.play(a,1,2),/blocked/);assert.equal(p.current,null);
+ console.log('Bounded preview, source replacement and playback failures passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

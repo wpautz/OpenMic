@@ -10,7 +10,7 @@ import sys
 import sysconfig
 import time
 from app.config import ROOT
-from app.schemas import Lyrics
+from app.services.lyric_timing import generated_lyrics
 from app.gpu import API_VERSION, GpuRequest, GpuAccessError, acquire, load_provider
 
 CHECKPOINT = '955717e8-8726e21a.th'
@@ -197,17 +197,7 @@ class Pipeline:
         for name in ('vocals.wav','instrumental.wav'):
             if abs(storage.validate(out/name)-duration) > .25:
                 raise ValueError('Stem duration mismatch')
-        warnings = []
-        # Only tolerate <=50ms rounding overrun, retain exact raw output.
-        for seg in raw['segments']:
-            if duration < seg['end'] <= duration+.05:
-                seg['end'] = duration
-                warnings.append('Clamped <=50ms end rounding to audio duration')
-            for w in seg['words']:
-                if seg['end'] < w['end'] <= seg['end']+.05:
-                    w['end'] = seg['end']
-                    warnings.append('Clamped <=50ms word end rounding to segment')
-        lyrics = Lyrics.model_validate({**raw,'duration':duration,'revision':1})
+        lyrics, warnings = generated_lyrics(raw, duration)
         if not lyrics.segments:
             warnings.append('No lyrics detected; instrumental-only result')
         (out/'lyrics.json').write_text(lyrics.model_dump_json())

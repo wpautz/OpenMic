@@ -11,6 +11,7 @@ from app.gpu import GpuAccessError
 from app.db import DB, now
 from app.services.songs import Songs
 from app.services.pipeline import Pipeline, preflight
+from app.services.failures import explain_failure, attempt_diagnostic
 
 class WorkerAlreadyRunning(RuntimeError):
     pass
@@ -116,7 +117,9 @@ class Worker:
                 self.pipeline.gpu_blocked = True
                 exc = GpuAccessError('GPU_RELEASE_FAILED')
             code = 'JOB_TIMEOUT' if isinstance(exc,TimeoutError) else 'WORKER_INTERRUPTED' if self.stopping.is_set() else 'PIPELINE_FAILED'
-            message = {'JOB_TIMEOUT':'Processing exceeded its time limit; retry or inspect local logs','WORKER_INTERRUPTED':'Worker stopped; retry this song','PIPELINE_FAILED':'Processing failed; run setup --check and inspect the private attempt log'}[code]
+            message = {'JOB_TIMEOUT':'Processing exceeded its time limit. Retry with a shorter audio clip. Your original upload is preserved.','WORKER_INTERRUPTED':'OpenMic stopped before processing finished. Retry this song.','PIPELINE_FAILED':''}[code]
+            if code == 'PIPELINE_FAILED':
+                code, message = explain_failure(f'{type(exc).__name__}: {exc}\n{attempt_diagnostic(out)}', previous_stage)
             if isinstance(exc, GpuAccessError) and (not self.stopping.is_set() or exc.code == 'GPU_RELEASE_FAILED'):
                 code, message = exc.code, str(exc)
             if getattr(self.pipeline, 'gpu_blocked', False):

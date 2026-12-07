@@ -1,3 +1,4 @@
+from collections import defaultdict, deque
 import json
 import fcntl
 import os
@@ -8,6 +9,7 @@ from uuid import uuid4
 from app.db import now
 from app.schemas import Lyrics
 from app.services.storage import Storage, Problem, identifier
+from app.services.failures import explain_failure, attempt_diagnostic
 
 class Songs:
 
@@ -50,6 +52,9 @@ class Songs:
             raise Problem(404, 'NOT_FOUND', 'Job not found')
         d = dict(r)
         d['error'] = {'code': d['error_code'], 'message': d['error_message']} if d['error_code'] else None
+        if d['error_code'] == 'PIPELINE_FAILED':
+            code, message = explain_failure(attempt_diagnostic(self.storage.song(d['song_id']) / f'attempt-{d["id"]}'))
+            d['error'] = {'code': code, 'message': message}
         d['stage_timings'] = json.loads(d.pop('timings'))
         for k in ('error_code', 'error_message', 'worker_token'):
             d.pop(k)
@@ -127,13 +132,16 @@ class Songs:
                 raise Problem(409, 'REVISION_CONFLICT', 'Reload the current lyrics before saving', {'current_revision': s['lyrics_revision']})
             if abs(incoming.duration - s['duration_seconds']) > .001:
                 raise Problem(422, 'INVALID_DURATION', 'Preserve the canonical audio duration')
-            old = {x['id']: x for x in json.loads(s['lyrics'])['segments']}
-            for seg in incoming.segments:
-                before = old.get(seg.id)
-                if before:
-                    for i, w in enumerate(seg.words):
-                        if i >= len(before['words']) or w.text != before['words'][i]['text']:
-                            w.probability = None
+            # Match actual words across phrase moves and index changes. Whitespace
+            # belongs to display formatting, not recognition confidence.
+            confidence = defaultdict(deque)
+            for segment in json.loads(s['lyrics'])['segments']:
+                for word in segment['words']:
+                    confidence[(word['text'].strip(), word['start'], word['end'])].append(word.get('probability'))
+            for segment in incoming.segments:
+                for word in segment.words:
+                    matches = confidence[(word.text.strip(), word.start, word.end)]
+                    word.probability = matches.popleft() if matches else None
             incoming.revision += 1
             document = incoming.model_dump_json()
             # SQLite is authoritative; downloads are generated from this same revision.

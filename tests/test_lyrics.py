@@ -54,3 +54,34 @@ def test_corrected_word_preserves_phrase_timing(client, wav, worker):
     assert [(w['start'], w['end']) for w in words] == [(0, .2), (.3, .65), (.7, 1)]
     assert words[1]['text'] == 'right '
     assert words[1]['probability'] is None
+
+def test_structural_edits_preserve_confidence_and_revision(client, wav, worker):
+    result = upload(client, wav)
+    worker.once()
+    url = '/api/songs/' + result['song']['id'] + '/lyrics'
+    original = client.get(url).json()
+    original['segments'] = [{'id': 7, 'start': 0, 'end': 1,
+        'text': 'one two three', 'words': [
+            {'text': 'one ', 'start': 0, 'end': .2, 'probability': None},
+            {'text': 'two ', 'start': .3, 'end': .5, 'probability': None},
+            {'text': 'three', 'start': .7, 'end': 1, 'probability': None}]}]
+    seeded = client.put(url, json=original).json()
+    # Seed actual recognizer confidence to distinguish preservation from null.
+    seeded['segments'][0]['words'][1]['probability'] = .87
+    seeded['segments'][0]['words'][2]['probability'] = .91
+    with worker.db.connect(True) as connection:
+        connection.execute('UPDATE songs SET lyrics=? WHERE id=?', (json.dumps(seeded), result['song']['id']))
+    edited = copy.deepcopy(seeded)
+    edited['segments'] = [
+        {'id': 7, 'start': .3, 'end': .5, 'text': 'two', 'words': [
+            {**seeded['segments'][0]['words'][1], 'text': 'two'}]},
+        {'id': 8, 'start': .7, 'end': 1, 'text': 'three', 'words': [seeded['segments'][0]['words'][2]]}]
+    response = client.put(url, json=edited)
+    assert response.status_code == 200
+    saved = response.json()
+    assert [s['words'][0]['probability'] for s in saved['segments']] == [.87, .91]
+    assert client.get(url).json() == saved
+    assert client.put(url, json=edited).status_code == 409
+    saved['segments'][1]['words'][0]['text'] = 'changed'
+    saved['segments'][1]['text'] = 'changed'
+    assert client.put(url, json=saved).json()['segments'][1]['words'][0]['probability'] is None

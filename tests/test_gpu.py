@@ -269,3 +269,24 @@ def test_descendant_is_stopped_after_leader_exits(config, tmp_path):
     from pathlib import Path
     proc = Path('/proc')/pid_file.read_text()/'stat'
     assert not proc.exists() or proc.read_text().rsplit(')', 1)[1].split()[0] in ('Z', 'X')
+
+
+def test_pipeline_publishes_word_envelope_and_preserves_raw(config, tmp_path, monkeypatch):
+    pipeline, provider, source, out, events = setup_pipeline(config, tmp_path, monkeypatch)
+    raw = {'duration': 1, 'language': 'en', 'segments': [
+        {'id': 1, 'start': .2, 'end': .8, 'text': 'Hello world', 'words': [
+            {'start': .06, 'end': .4, 'text': 'Hello', 'probability': .9},
+            {'start': .5, 'end': .9, 'text': ' world', 'probability': .8}]}]}
+    original = pipeline.run_child
+    def child(args, folder, deadline, heartbeat):
+        original(args, folder, deadline, heartbeat)
+        if 'demucs' not in args:
+            (folder/'lyrics.raw.json').write_text(json.dumps(raw))
+    monkeypatch.setattr(pipeline, 'run_child', child)
+    document, _ = pipeline.run(source, out, 1, events.append, lambda: None)
+    line = json.loads(document)['segments'][0]
+    assert (line['start'], line['end']) == (.06, .9)
+    assert line['words'] == raw['segments'][0]['words']
+    assert json.loads((out/'lyrics.raw.json').read_text()) == raw
+    assert json.loads((out/'lyrics.json').read_text()) == json.loads(document)
+    assert 'Expanded line 1' in json.loads((out/'metadata.json').read_text())['warnings'][0]
