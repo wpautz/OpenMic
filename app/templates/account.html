@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block content %}
+<a class="back" href="/app">← Song library</a>
+<section class="card"><h1>Your account</h1>
+<dl><div><dt>Name</dt><dd>{{ account.name }}</dd></div><div><dt>Email</dt><dd>{{ account.email }}</dd></div><div><dt>Sign-in method</dt><dd>Google</dd></div><div><dt>Joined</dt><dd>{{ account.created_at[:10] }}</dd></div></dl>
+<p>Your library belongs to this Google account. Sign in with the same account to return to your tracks.</p>
+</section>
+{% endblock %}

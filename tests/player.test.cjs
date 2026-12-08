@@ -72,3 +72,24 @@ class Media extends EventTarget{constructor(){super();this.readyState=1;this.cur
  a.play=async()=>{throw Error('blocked');};await assert.rejects(p.play(a,1,2),/blocked/);assert.equal(p.current,null);
  console.log('Bounded preview, source replacement and playback failures passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+const {adjustPhraseBoundary,phraseBoundaryBounds}=require('../app/static/js/player.js');
+const boundaryDoc={duration:30,language:'en',revision:1,segments:[
+ {id:1,start:1,end:6,text:'First',words:[word('First',2,5)]},
+ {id:2,start:10,end:16,text:'Second',words:[word('Second',11,15)]},
+ {id:3,start:20,end:28,text:'Third',words:[word('Third',21,27)]}
+]};
+let boundaries=adjustPhraseBoundary(boundaryDoc,0,'end',8);
+boundaries=adjustPhraseBoundary(boundaries,1,'start',9);
+boundaries=adjustPhraseBoundary(boundaries,1,'end',18);
+boundaries=adjustPhraseBoundary(boundaries,2,'start',19);
+assert.deepEqual(boundaries.segments.map(s=>[s.start,s.end]),[[1,8],[9,18],[19,28]]);
+assert.deepEqual(boundaries.segments.flatMap(s=>s.words),boundaryDoc.segments.flatMap(s=>s.words));
+assert.equal(adjustPhraseBoundary(boundaries,1,'start',0).segments[1].start,8);
+assert.equal(adjustPhraseBoundary(boundaries,1,'end',99).segments[1].end,19);
+assert.equal(adjustPhraseBoundary(boundaries,1,'start',14).segments[1].start,11);
+assert.equal(adjustPhraseBoundary(boundaries,1,'end',12).segments[1].end,15);
+assert.equal(adjustPhraseBoundary(boundaries,0,'start',-5).segments[0].start,0);
+assert.equal(adjustPhraseBoundary(boundaries,2,'end',99).segments[2].end,30);
+const stacked=new DraftHistory(boundaryDoc);stacked.commit(boundaries);stacked.commit(editPhrase(stacked.document,'insert',1,0,0,{text:'Added',start:9,end:10}));
+assert.equal(stacked.document.segments[0].end,8);assert.equal(stacked.document.segments[1].text,'Added Second');assert(stacked.dirty);
+console.log('Adjacent boundary handles clamp safely, preserve word timing and accumulate with text edits');

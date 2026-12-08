@@ -6,6 +6,11 @@ from app.services.pipeline import environment, preflight
 
 def main():
     config = Config()
+    if config.deployment_mode=='project_angel':
+        if '--download' in sys.argv:
+            raise ValueError('Project Angel mode does not download or initialize inference models')
+        print(json.dumps({'ready':True,'mode':'project_angel','gpu':None,'readiness_scope':'delegation_configuration'}))
+        return
     os.environ.update(environment(config))
     if '--download' in sys.argv:
         os.environ.pop('HF_HUB_OFFLINE',None)

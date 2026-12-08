@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182651"><meta name="description" content="OpenMic — your stage, wherever you are.">
+  <meta name="csrf-token" content="{{ csrf }}"><meta name="google-client-id" content="{{ google_client_id }}"><meta name="login-nonce" content="{{ login_nonce }}">
+  <title>OpenMic · Your stage is waiting</title>
+  <link rel="stylesheet" href="/static/css/landing.css">
+  {% if google_client_id %}<script src="/static/js/auth.js" defer></script><script src="https://accounts.google.com/gsi/client" async defer onload="window.openmicGoogleReady=true; window.dispatchEvent(new Event('google-ready'))"></script>{% endif %}
+</head>
+<body>
+  <div class="stage-lights stage-lights--top" aria-hidden="true"></div>
+  <main class="page"><section class="signin" aria-labelledby="form-title">
+    <a class="brand-sign" href="/" aria-label="OpenMic home"><span class="chain chain--left" aria-hidden="true"></span><span class="chain chain--right" aria-hidden="true"></span><img class="logo" src="/static/images/openmic-sign.png" alt="OpenMic neon sign"></a>
+    <div class="form-area">
+      <h1 id="form-title">Your stage awaits</h1><p class="form-intro">Create karaoke. Make it yours.</p>
+      {% if google_client_id %}
+      <div id="google-signin"></div>
+      <p class="form-message" id="form-message" role="status">Loading Google sign-in…</p>
+      <p class="switch-prompt">New here? Your first Google sign-in creates your OpenMic account.</p>
+      <noscript><p>Please enable JavaScript to sign in with Google.</p></noscript>
+      {% else %}
+      <p class="form-message" role="status">Google sign-in is not available yet. Please check back soon.</p>
+      {% endif %}
+      <p class="switch-prompt">Your tracks, saved to your account. Your password stays with Google.</p>
+      {% if request.app.state.config.dev and not request.app.state.config.auth_required %}<p class="switch-prompt"><a class="text-button" href="/dev">Open local workspace</a></p>{% endif %}
+    </div>
+  </section></main>
+  <div class="stage-lights stage-lights--bottom" aria-hidden="true"></div>
+</body></html>

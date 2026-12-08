@@ -19,8 +19,6 @@ class DB:
               original_filename TEXT NOT NULL, duration_seconds REAL, created_at TEXT, updated_at TEXT,
               status TEXT, current_job_id TEXT, lyrics_revision INTEGER DEFAULT 0,
               lyrics TEXT, generation TEXT, deleting INTEGER DEFAULT 0);
-              CREATE INDEX IF NOT EXISTS songs_owner
-              ON songs(owner, created_at);
             CREATE TABLE IF NOT EXISTS jobs(
               id TEXT PRIMARY KEY, song_id TEXT REFERENCES songs(id) ON DELETE CASCADE,
               status TEXT, stage TEXT, created_at TEXT, started_at TEXT, finished_at TEXT,
@@ -29,7 +27,20 @@ class DB:
             CREATE INDEX IF NOT EXISTS pending ON jobs(status,created_at);
             CREATE INDEX IF NOT EXISTS song_jobs ON jobs(song_id);
             CREATE TABLE IF NOT EXISTS worker(id INTEGER PRIMARY KEY, heartbeat_at TEXT, readiness TEXT);
+            CREATE TABLE IF NOT EXISTS users(
+              id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE,
+              email TEXT NOT NULL, name TEXT NOT NULL,
+              created_at TEXT NOT NULL, last_login_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS sessions(
+              token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              csrf_token TEXT NOT NULL, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
             ''')
+            c.execute('BEGIN IMMEDIATE')
+            # Upgrade databases created before owner-scoped libraries were added.
+            if 'owner' not in {r['name'] for r in c.execute('PRAGMA table_info(songs)')}:
+                c.execute("ALTER TABLE songs ADD COLUMN owner TEXT NOT NULL DEFAULT 'local'")
+            c.execute('CREATE INDEX IF NOT EXISTS songs_owner ON songs(owner, created_at)')
             if c.execute('SELECT version FROM schema_version').fetchone()[0] != 1:
                 raise RuntimeError('Unsupported database schema')
 

@@ -80,6 +80,18 @@ function editPhrase(document,operation,index,first=0,last=first,options={}){
  }else throw Error('Unknown phrase operation.');
  return validateDraft(d,document);
 }
+function phraseBoundaryBounds(d,index,edge){
+ const s=d.segments[index],previous=d.segments[index-1],next=d.segments[index+1];
+ return edge==='start'
+  ? {min:previous?Math.min(previous.end,s.start):0,max:s.words.length?s.words[0].start:s.end}
+  : {min:s.words.length?s.words.at(-1).end:s.start,max:next?Math.max(next.start,s.end):d.duration};
+}
+function adjustPhraseBoundary(document,index,edge,value){
+ const d=clone(document),bounds=phraseBoundaryBounds(d,index,edge);
+ if(!Number.isFinite(value))throw Error('Choose a valid time.');
+ d.segments[index][edge]=Math.max(bounds.min,Math.min(bounds.max,value));
+ return validateDraft(d,document);
+}
 class DraftHistory{
  constructor(document){this.document=clone(document);this.saved=JSON.stringify(document.segments);this.undoStack=[];this.redoStack=[];}
  commit(document){validateDraft(document,this.document);if(JSON.stringify(this.document.segments)===JSON.stringify(document.segments))return;this.undoStack.push(clone(this.document.segments));this.redoStack=[];this.document=clone(document);}
@@ -95,20 +107,26 @@ class IntervalPreview{
  check(){if(this.current?.ready&&this.current.audio.currentTime>=this.current.end)this.stop();}
  async play(audio,start,end){this.stop();if(!(end>start))throw Error('Choose an interval with a positive duration.');const serial=this.serial;this.media.forEach(a=>a.pause());this.current={audio,start,end,ready:false,internalSeek:true};try{if(audio.readyState<1)await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(Error('Audio could not be loaded.'));},cleanup=()=>{audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',fail);clearTimeout(timeout);},timeout=setTimeout(fail,15000);audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',fail);audio.load();});if(serial!==this.serial)return;audio.currentTime=start;this.current.ready=true;await audio.play();if(serial!==this.serial){if(this.current?.audio!==audio)audio.pause();return;}this.timer=setInterval(()=>this.check(),10);this.onChange();}catch(e){if(serial===this.serial){this.stop();throw e;}}}
 }
-if(typeof module!=='undefined')module.exports={lyricState,alignEditedWords,wordBounds,phraseText,fitPhrase,validateDraft,editPhrase,DraftHistory,IntervalPreview};
+if(typeof module!=='undefined')module.exports={lyricState,alignEditedWords,wordBounds,phraseText,fitPhrase,validateDraft,editPhrase,DraftHistory,IntervalPreview,phraseBoundaryBounds,adjustPhraseBoundary};
 if(typeof document!=='undefined'&&document.querySelector('#player')){
  const root=document.querySelector('#player'),audio=document.querySelector('#karaoke'),vocals=document.querySelector('#vocals'),rows=document.querySelector('#segments'),form=document.querySelector('#lyric-form'),message=document.querySelector('#editor-message');
- let history=new DraftHistory(JSON.parse(document.querySelector('#lyric-data').textContent)),selection={id:null,first:0,last:0},zoom=1,raf=0,saving=false,pendingInput=false,fieldKey=0,clock=audio,pointerActive=false,renderPending=false;
+ let history=new DraftHistory(JSON.parse(document.querySelector('#lyric-data').textContent)),selection={id:null,first:0,last:0},zoom=1,raf=0,saving=false,pendingInput=false,fieldKey=0,clock=audio,pointerActive=false,renderPending=false,allowUnload=false,leaveAction=null,pendingField=null,candidateDraft=null;
  const $=id=>document.querySelector('#'+id),url=`/api/songs/${root.dataset.songId}/lyrics`;
  const preview=new IntervalPreview([audio,vocals],error=>{if(error)message.textContent=error;else if(!preview.current&&(message.textContent||'').startsWith('Playing '))message.textContent='Preview stopped.';paint();});
  function paint(){const ss=history.document.segments,state=lyricState(ss,clock.currentTime);$('active-line').replaceChildren();$('previous-line').textContent=state.index>=0?ss[state.index-1]?.text||'':'';$('next-line').textContent=state.index>=0?ss[state.index+1]?.text||'':ss.find(s=>s.start>clock.currentTime)?.text||'';if(state.index<0)$('active-line').textContent=ss.length?'Instrumental':'No lyrics detected';else{const s=ss[state.index];if(!s.words.length)$('active-line').textContent=s.text;else s.words.forEach((w,i)=>{const span=document.createElement('span');span.textContent=w.text;if(i===state.word)span.className='active-word';$('active-line').append(span);});}}
  function tick(){paint();if(!audio.paused||!vocals.paused)raf=requestAnimationFrame(tick);}
  for(const a of [audio,vocals]){a.addEventListener('seeking',()=>{clock=a;if(preview.current?.audio===a&&preview.current.ready&&!preview.current.internalSeek)preview.stop();});a.addEventListener('seeked',()=>{if(preview.current?.audio===a)preview.current.internalSeek=false;});a.addEventListener('play',()=>{clock=a;if(preview.current?.audio!==a)preview.stop();(a===audio?vocals:audio).pause();cancelAnimationFrame(raf);tick();});for(const event of ['pause','seeked','timeupdate','loadedmetadata','ratechange'])a.addEventListener(event,()=>{if(preview.current?.ready&&preview.current.audio===a&&(a.paused||a.currentTime<preview.current.start||a.currentTime>=preview.current.end))preview.stop();paint();});}
  $('restart').onclick=()=>{preview.stop();clock=audio;audio.currentTime=0;paint();};
- function status(){ $('revision').textContent=`Revision ${history.document.revision} · ${history.dirty||pendingInput?'Unsaved changes':'Saved'}`;$('undo-edit').disabled=saving||!history.undoStack.length;$('redo-edit').disabled=saving||!history.redoStack.length;paint();}
+ function status(){ $('revision').textContent=`${history.dirty||pendingInput?'Unsaved changes':'Saved'}`;$('undo-edit').disabled=saving||!history.undoStack.length;$('redo-edit').disabled=saving||!history.redoStack.length;paint();}
  function button(text,action,disabled=false){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.disabled=disabled;b.onclick=()=>{try{action();}catch(e){message.textContent=e.message;}};return b;}
- function field(label,value,type,change){const l=document.createElement('label');l.textContent=label;const x=document.createElement('input');x.type=type;x.value=value;x.dataset.focus=String(fieldKey++);if(type==='number'){x.min=0;x.step='.01';}x.oninput=()=>{preview.stop();pendingInput=true;status();};x.onchange=()=>{try{change(type==='number'?Number(x.value):x.value);}catch(e){message.textContent=e.message;x.value=value;pendingInput=false;status();}};l.append(x);return l;}
- function commit(d,notice='Changed. Review by listening, then Save lyrics.'){preview.stop();history.commit(d);message.textContent=notice;render();}
+ function field(label,value,type,change){
+  const l=document.createElement('label');l.textContent=label;const x=document.createElement('input');x.type=type;x.value=value;x.dataset.focus=String(fieldKey++);
+  if(type==='number'){x.min=0;x.step='.01';}
+  const apply=()=>{pendingField=null;try{change(type==='number'?Number(x.value):x.value);}catch(e){message.textContent=e.message;pendingInput=true;pendingField=apply;status();}};
+  x.oninput=()=>{preview.stop();pendingInput=true;pendingField=apply;status();stashDraft();};
+  x.onchange=apply;l.append(x);return l;
+ }
+ function commit(d,notice=''){preview.stop();history.commit(d);pendingInput=false;candidateDraft=null;message.textContent=notice;stashDraft();render();}
  function changeWord(si,wi,edge,value){const d=clone(history.document),w=d.segments[si].words[wi];w[edge]=value;if(edge==='text'){if(!value.trim()||/\s/.test(value.trim()))throw Error('Use Add words or Delete for structural changes.');w.probability=null;phraseText(d.segments[si]);}return validateDraft(d);}
  function play(start,end){message.textContent='Loading preview…';preview.play($('preview-source').value==='vocals'?vocals:audio,start,end).then(()=>{if(preview.current)message.textContent=`Playing ${start.toFixed(2)}–${end.toFixed(2)} s. Stops automatically.`;}).catch(e=>message.textContent=e.message);}
  window.addEventListener('pointerdown',()=>{pointerActive=true;},true);
@@ -116,6 +134,7 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
  window.addEventListener('pointercancel',()=>{pointerActive=false;if(renderPending){renderPending=false;render();}},true);
  function render(){
   if(pointerActive){renderPending=true;return;}
+  if(pendingField){const apply=pendingField;pendingField=null;apply();if(pendingInput)return;}
   const focus=document.activeElement?.dataset?.focus;
   const navScroll=rows.querySelector('.phrase-nav-list')?.scrollTop||0;
   const priorPhrase=rows.dataset.activePhrase;
@@ -142,12 +161,35 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
   const last=selection.id===s.id?Math.min(selection.last,Math.max(0,s.words.length-1)):first;
   const op=(name)=>commit(editPhrase(history.document,name,si,first,last));
   const head=node('div','phrase-heading');
-  const title=node('div','');title.append(node('span','editor-eyebrow',`PHRASE ${si+1} OF ${ss.length}`),node('h3','phrase-time',`${s.start.toFixed(2)} – ${s.end.toFixed(2)} s`));
-  const phraseMenu=menu('Phrase options');
-  phraseMenu.append(button('Merge with next',()=>op('merge'),si===ss.length-1),button('Add phrase after',()=>{const d=editPhrase(history.document,'addPhrase',si);selection={id:d.segments[si+1].id,first:0,last:0};commit(d,'New phrase added. Add its words below.');}),button('Delete phrase',()=>{if(confirm(`Delete phrase ${si+1}? You can undo this.`))op('deletePhrase');}));
-  const phraseBounds=node('div','compact-fields');
-  for(const edge of ['start','end'])phraseBounds.append(field(`Phrase ${edge} (s)`,s[edge].toFixed(2),'number',v=>{const d=clone(history.document);d.segments[si][edge]=v;commit(d);}));
-  phraseMenu.append(phraseBounds);head.append(title,phraseMenu);workspace.append(head);
+  const title=node('div','');title.append(node('span','editor-eyebrow',`Phrase ${si+1} of ${ss.length}`),node('h3','phrase-time',`${s.start.toFixed(2)} – ${s.end.toFixed(2)} s`));
+  head.append(title);workspace.append(head);
+  const phraseActions=node('div','phrase-actions');
+  phraseActions.append(button('Merge with next',()=>op('merge'),si===ss.length-1),button('Add phrase after',()=>{const d=editPhrase(history.document,'addPhrase',si);selection={id:d.segments[si+1].id,first:0,last:0};commit(d);}),button('Delete phrase',()=>{if(confirm('Delete this phrase?'))op('deletePhrase');}));
+  workspace.append(phraseActions);
+  const boundaryPanel=node('div','phrase-boundary-panel');
+  const previous=ss[si-1],next=ss[si+1];
+  const lo=Math.max(0,Math.min(s.start-3,previous?previous.end-2:s.start-3));
+  const hi=Math.min(history.document.duration,Math.max(s.end+3,next?next.start+2:s.end+3));
+  const axis=node('div','boundary-axis');
+  for(let i=0;i<=4;i++)axis.append(node('span','',`${(lo+(hi-lo)*i/4).toFixed(2)} s`));
+  boundaryPanel.append(axis);
+  for(const [index,label,edges] of [[si-1,'Previous phrase',['end']],[si,'Current phrase',['start','end']],[si+1,'Next phrase',['start']]]){
+   const phrase=ss[index];if(!phrase)continue;
+   const lane=node('div','boundary-lane'+(index===si?' current':''));
+   const laneHead=node('div','boundary-lane-heading');laneHead.append(node('span','',label));
+   const readouts={};for(const edge of edges){const out=node('output','',`${edge==='start'?'Start':'End'} ${phrase[edge].toFixed(2)} s`);readouts[edge]=out;laneHead.append(out);}lane.append(laneHead);
+   const track=node('div','boundary-track');
+   const block=node('div','boundary-block');
+   const draw=doc=>{const p=doc.segments[index],start=Math.max(lo,p.start),end=Math.min(hi,p.end);block.style.left=`${100*(start-lo)/(hi-lo)}%`;block.style.width=`${100*Math.max(0,end-start)/(hi-lo)}%`;};draw(history.document);track.append(block);
+   for(const edge of edges){
+    const handle=document.createElement('input');handle.type='range';handle.className='boundary-handle';handle.min=lo;handle.max=hi;handle.step='.01';handle.value=phrase[edge];handle.dataset.focus=`phrase-${index}-${edge}`;handle.setAttribute('aria-label',`${label} ${edge}`);
+    let draft=null;
+    handle.oninput=()=>{preview.stop();draft=adjustPhraseBoundary(history.document,index,edge,Number(handle.value));const time=draft.segments[index][edge];handle.value=time;readouts[edge].textContent=`${edge==='start'?'Start':'End'} ${time.toFixed(2)} s`;draw(draft);candidateDraft=draft;pendingInput=true;status();stashDraft();};
+    handle.onchange=()=>{if(draft)commit(draft,'');};track.append(handle);
+   }
+   lane.append(track);boundaryPanel.append(lane);
+  }
+  workspace.append(boundaryPanel);
   const listen=node('div','phrase-listen');
   const playPhrase=button('▶ Play phrase',()=>play(s.start,s.end));playPhrase.className='primary-play';
   listen.append(playPhrase,button('Play selected words',()=>play(s.words[first].start,s.words[last].end),!s.words.length));
@@ -161,21 +203,28 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
   });
   if(!s.words.length)strip.append(node('p','',s.text||'This phrase is empty. Add its words below.'));
   workspace.append(strip);
-  const textEdit=menu('Edit phrase text');
+  const textEdit=node('div','phrase-text-field');
   textEdit.append(field('Phrase text',s.text,'text',v=>{
    const d=clone(history.document),current=d.segments[si];
    if(!current.words.length){if(v.trim())throw Error('Add words below to give this phrase timed lyrics.');current.text='';}
    else{current.words=alignEditedWords(current.words,v);phraseText(current);}
-   commit(d,'Phrase text updated. Listen to check any new word timings.');
+   commit(d,'');
   }));
   workspace.append(textEdit);
   if(s.words.length){
    const actions=node('div','selection-actions');
    actions.append(node('span','selection-caption',last>first?`${last-first+1} words selected`:'Selected word'));
-   actions.append(button('Split before selection',()=>{
+   const split=button('Split before selection',()=>{
     const d=editPhrase(history.document,'split',si,first,last);
     selection={id:d.segments[si+1].id,first:0,last:0};commit(d,'Phrase split. The gap between phrases stays instrumental.');
-   },first===0));
+   },first===0);
+   split.title=first===0?'Select a later word to start a new phrase here.':`Start a new phrase at “${s.words[first].text.trim()}”.`;
+   actions.append(split);
+   if(first===0){
+    const hint=node('p','split-hint','Select a later word to split this phrase.');
+    hint.id='split-hint';split.setAttribute('aria-describedby','split-hint');
+    workspace.append(hint);
+   }
    const more=menu('More');
    more.append(button('Move to previous phrase',()=>op('previous'),si===0||first!==0),button('Move to next phrase',()=>op('next'),si===ss.length-1||last!==s.words.length-1));
    actions.append(more,button('Delete selected words',()=>op('deleteWords')));workspace.append(actions);
@@ -185,7 +234,7 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
    workspace.append(inspector);
    const timing=node('div','focused-timing');
    const timingHead=node('div','timing-heading');
-   timingHead.append(node('span','',`${(w.end-w.start).toFixed(2)} s · Drag the handles to adjust the word`));
+   timingHead.append(node('span','',`${(w.end-w.start).toFixed(2)} s duration`));
    const zoomLabel=node('label','zoom-control','Zoom');const zoomSelect=document.createElement('select');zoomSelect.setAttribute('aria-label','Timing zoom');
    for(const value of [1,2,4,8]){const option=document.createElement('option');option.value=value;option.textContent=`${value}×`;zoomSelect.append(option);}zoomSelect.value=zoom;
    zoomSelect.onchange=()=>{zoom=Number(zoomSelect.value);render();};zoomLabel.append(zoomSelect);timingHead.append(zoomLabel);timing.append(timingHead);
@@ -206,7 +255,7 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
     slider.oninput=()=>{
      preview.stop();
      try{
-      draft=changeWord(si,first,edge,Number(slider.value));
+      draft=changeWord(si,first,edge,Number(slider.value));candidateDraft=draft;pendingInput=true;status();stashDraft();
       const updated=draft.segments[si].words[first],mark=track.children[first];
       mark.style.left=`${100*(updated.start-s.start)/Math.max(.001,s.end-s.start)}%`;mark.style.width=`${100*(updated.end-updated.start)/Math.max(.001,s.end-s.start)}%`;
       message.textContent=`${w.text.trim()} · ${updated.start.toFixed(2)}–${updated.end.toFixed(2)} s`;
@@ -229,10 +278,79 @@ if(typeof document!=='undefined'&&document.querySelector('#player')){
   pagination.append(button('← Previous phrase',()=>{selection={id:ss[si-1].id,first:0,last:0};render();},si===0),node('span','',`${si+1} / ${ss.length}`),button('Next phrase →',()=>{selection={id:ss[si+1].id,first:0,last:0};render();},si===ss.length-1));workspace.append(pagination);
   rows.dataset.activePhrase=String(s.id);status();if(focus!==undefined)Array.from(rows.querySelectorAll('input,button')).find(x=>x.dataset.focus===focus)?.focus();if(saving)form.querySelectorAll('input,button,select').forEach(x=>x.disabled=true);
  }
- $('undo-edit').onclick=()=>{preview.stop();history.undo();render();};$('redo-edit').onclick=()=>{preview.stop();history.redo();render();};$('preview-stop').onclick=()=>preview.stop();$('preview-source').onchange=()=>preview.stop();
+ $('undo-edit').onclick=()=>{preview.stop();history.undo();stashDraft();render();};$('redo-edit').onclick=()=>{preview.stop();history.redo();stashDraft();render();};$('preview-stop').onclick=()=>preview.stop();$('preview-source').onchange=()=>preview.stop();
  form.addEventListener('input',()=>preview.stop());
- window.addEventListener('beforeunload',e=>{if(history.dirty||pendingInput){e.preventDefault();e.returnValue='';}});
- form.addEventListener('submit',async e=>{e.preventDefault();preview.stop();saving=true;form.querySelectorAll('input,button,select').forEach(x=>x.disabled=true);try{const r=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(validateDraft(history.document))}),d=await r.json();if(!r.ok)throw Error((d.error?.message||'Could not save lyrics')+(r.status===409?' — your unsaved edits are retained. Reload discards them.':''));history.accept(d);message.textContent='Saved. Playback position preserved.';}catch(e){message.textContent=e.message;}finally{saving=false;form.querySelectorAll('input,button,select').forEach(x=>x.disabled=false);render();}});
- $('reload-lyrics').onclick=async()=>{if((history.dirty||pendingInput)&&!confirm('Discard unsaved edits and reload current lyrics?'))return;preview.stop();try{const r=await fetch(url);if(!r.ok)throw Error('Could not reload lyrics.');history=new DraftHistory(await r.json());render();message.textContent='Reloaded current revision.';}catch(e){message.textContent=e.message;}};
+ const draftKey=`openmic-lyrics-draft:${root.dataset.songId}`;
+ function stashDraft(){
+  try{
+   if(history.dirty||pendingInput){
+    const active=document.activeElement;
+    window.sessionStorage.setItem(draftKey,JSON.stringify({document:candidateDraft||history.document,selection,pending:pendingInput&&active?.dataset?.focus?{focus:active.dataset.focus,value:active.value}:null}));
+   }else window.sessionStorage.removeItem(draftKey);
+  }catch(e){/* Browser storage may be unavailable; beforeunload still protects edits. */}
+ }
+ function flushEditor(){
+  if(pendingField)pendingField();else if(pendingInput&&document.activeElement?.onchange)document.activeElement.onchange();
+  if(pendingInput)throw Error('Finish the current edit before saving or leaving.');
+ }
+ async function saveDraft(){
+  if(saving)return false;
+  try{flushEditor();}catch(e){message.textContent=e.message;return false;}
+  preview.stop();saving=true;form.setAttribute('aria-busy','true');
+  form.querySelectorAll('input,button,select').forEach(x=>x.disabled=true);
+  try{
+   const r=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name="csrf-token"]').content},body:JSON.stringify(validateDraft(history.document))}),d=await r.json();
+   if(!r.ok)throw Error((d.error?.message||'Could not save lyrics')+(r.status===409?' — your unsaved edits are retained.':''));
+   history.accept(d);stashDraft();message.textContent='Saved.';return true;
+  }catch(e){message.textContent=e.message;return false;}
+  finally{saving=false;form.setAttribute('aria-busy','false');form.querySelectorAll('input,button,select').forEach(x=>x.disabled=false);render();}
+ }
+ const leaveDialog=$('unsaved-dialog');
+ function requestLeave(action){
+  if(saving)return;
+  try{flushEditor();}catch(e){message.textContent=e.message;}
+  if(!history.dirty&&!pendingInput){action();return;}
+  preview.stop();leaveAction=action;$('leave-error').textContent='';leaveDialog.showModal();
+ }
+ $('leave-cancel').onclick=()=>{leaveAction=null;leaveDialog.close();};
+ leaveDialog.addEventListener('cancel',()=>{leaveAction=null;});
+ $('leave-discard').onclick=()=>{
+  const action=leaveAction;leaveAction=null;try{window.sessionStorage.removeItem(draftKey);}catch(e){}leaveDialog.close();if(action)action();
+ };
+ $('leave-save').onclick=async()=>{
+  for(const id of ['leave-save','leave-discard','leave-cancel'])$(id).disabled=true;
+  try{
+   if(await saveDraft()){const action=leaveAction;leaveAction=null;leaveDialog.close();if(action)action();}
+   else $('leave-error').textContent=message.textContent;
+  }finally{for(const id of ['leave-save','leave-discard','leave-cancel'])$(id).disabled=false;}
+ };
+ document.addEventListener('click',e=>{
+  const link=e.target.closest?.('a[href]');
+  if(!link||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||link.hasAttribute('download')||link.target==='_blank'||link.getAttribute('href').startsWith('#'))return;
+  if(!history.dirty&&!pendingInput)return;
+  e.preventDefault();requestLeave(()=>{allowUnload=true;window.location.assign(link.href);});
+ });
+ // Keep a same-page history entry so Back can offer the same three choices.
+ if(window.history?.pushState){
+  if(!window.history.state?.openmicEditor)window.history.pushState({openmicEditor:true},'',window.location.href);
+  window.addEventListener('popstate',()=>{
+   if(allowUnload)return;
+   if(!history.dirty&&!pendingInput){allowUnload=true;window.history.back();return;}
+   window.history.pushState({openmicEditor:true},'',window.location.href);
+   requestLeave(()=>{allowUnload=true;window.history.go(-2);});
+  });
+ }
+ window.addEventListener('beforeunload',e=>{stashDraft();if(!allowUnload&&(history.dirty||pendingInput||saving)){e.preventDefault();e.returnValue='';}});
+ form.addEventListener('submit',async e=>{e.preventDefault();await saveDraft();});
+ $('reload-lyrics').onclick=()=>requestLeave(async()=>{
+  try{const r=await fetch(url);if(!r.ok)throw Error('Could not reload lyrics.');history=new DraftHistory(await r.json());stashDraft();render();message.textContent='';}catch(e){message.textContent=e.message;}
+ });
+ window.addEventListener('pageshow',event=>{if(event.persisted){allowUnload=false;render();}});
+ let recovered=null;
+ try{recovered=JSON.parse(window.sessionStorage.getItem(draftKey));if(recovered?.document&&recovered.document.duration===history.document.duration){validateDraft(recovered.document);history.document=clone(recovered.document);if(recovered.selection)selection=recovered.selection;}else recovered=null;}catch(e){recovered=null;}
  render();paint();
+ if(recovered){
+  if(recovered.pending){const input=Array.from(rows.querySelectorAll('input')).find(x=>x.dataset.focus===recovered.pending.focus);if(input){input.value=recovered.pending.value;input.onchange();}}
+  message.textContent='Restored unsaved edits.';status();
+ }
 }

@@ -1,5 +1,6 @@
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,13 @@ def preflight(config, gpu_access=True):
     checks['demucs_checkpoint'] = checkpoint.is_file() and hashlib.sha256(checkpoint.read_bytes()).hexdigest().startswith('8726e21a')
     checks['whisper_files'] = all((config.models/'whisper/large-v3'/f).is_file() for f in ('model.bin','config.json','tokenizer.json','vocabulary.json','preprocessor_config.json'))
     gpu = None
+    if not gpu_access:
+        # External ownership must precede even inference-library initialization.
+        # Package discovery is a local prerequisite check, not GPU readiness.
+        checks['inference_packages'] = all(importlib.util.find_spec(name) is not None
+            for name in ('torch', 'torchaudio', 'soundfile', 'faster_whisper', 'ctranslate2'))
+        return {'ready': all(checks.values()), 'mode': 'real', 'gpu': None,
+                'checks': checks, 'readiness_scope': 'local_prerequisites'}
     try:
         import torch
         import torchaudio

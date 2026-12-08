@@ -10,7 +10,12 @@ def test_dev_and_csrf(client,wav,worker):
     assert r.status_code==200 and 'Console track' in r.text
     worker.once()
     sid=client.get('/api/songs').json()['items'][0]['id']
-    assert client.get('/dev/songs/'+sid).status_code==200
+    page=client.get('/dev/songs/'+sid)
+    assert page.status_code==200
+    assert page.headers['cache-control']=='no-store'
+    for removed in ('MAKE IT SINGABLE','Preview follows the playing audio','Private local developer instance','Revision 1'):
+        assert removed not in page.text
+    assert 'unsaved-dialog' in page.text
     assert client.delete('/dev/songs/'+sid,headers={'X-CSRF-Token':token}).status_code==200
 
 def test_disabled(config):

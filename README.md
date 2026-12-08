@@ -1,6 +1,32 @@
 # OpenMic
 
-Private local karaoke backend and dark magenta developer console. One trusted owner, one API process, one persistent worker; no authentication. Jose's separate React frontend is untouched. The original `openmic-test.sh`, AI environment, private songs, caches and prototype output are preserved.
+Karaoke backend with a neon welcome page, Google sign-in, persistent user accounts, and a private song library for each account. One API process and one persistent worker serve the application. Standalone local use remains available when authentication is disabled.
+
+## Google sign-in and user accounts
+
+The homepage preserves Jose's neon sign and stage-light design. **Continue with Google** handles both signup and returning users. The first verified sign-in creates an account in the existing SQLite database, then opens `/app`; the account link shows profile details, and **Sign out** revokes the browser session. No Google password, ID token or OAuth access token is stored.
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), configure your app branding, audience and an OAuth client of type **Web application**. For a testing app, add your testers under Audience.
+2. Add the exact homepage origin under **Authorized JavaScript origins**. For local development, use `http://localhost:8000` (and `http://127.0.0.1:8000` if you use that address). For hosting, add your HTTPS origin. This JavaScript callback flow does not require a redirect URI or client secret.
+3. Create `.env` from `.env.example` if needed, and set:
+
+   ```dotenv
+   OPENMIC_GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+   OPENMIC_AUTH_REQUIRED=true
+   OPENMIC_DEV_ENABLED=false
+   OPENMIC_SECURE_COOKIES=false
+   ```
+
+   For public HTTPS hosting set `OPENMIC_SECURE_COOKIES=true`. Set `OPENMIC_HOST` to the hostname accepted by your deployment; the listener and allowed-host setting currently share this value. Do not disable host validation to work around proxy configuration.
+4. Restart with `./scripts/run-dev.sh restart` after active processing finishes, then open the homepage. Restart interrupts processing, so wait until your library has no active jobs. First sign-in creates your account automatically.
+
+`users` stores Google's stable subject, verified email, display name, creation time and latest sign-in time. `sessions` stores a SHA-256 hash of a random session cookie, its user, CSRF token and expiry. Sessions default to seven days; `OPENMIC_SESSION_SECONDS` can configure 300 seconds through 30 days. Cookies are HttpOnly and SameSite=Lax; HTTPS deployments must enable Secure. Expired sessions cannot fall back into the local library. Expired rows are pruned on sign-in; logout removes the current session immediately. Account rows persist until explicitly removed by an operator; there is no self-service account deletion yet. Back up the database together with the song data, treating both as private customer data.
+
+Database initialization adds account/session tables and upgrades older song databases with an owner column without changing existing song ownership. Existing local songs remain in the local workspace; they are not automatically assigned to the first Google user. The worker processes both local and account-owned jobs. When authentication is required, `/dev` also requires a session and uses that account's library; disabling the development console hides it entirely. `/app` always requires sign-in. With authentication disabled, unauthenticated API access intentionally uses the standalone local library.
+
+The API still accepts Google ID tokens as Bearer credentials and saves the verified user profile. Browser audio, downloads and lyric edits use the server session. Identity uses Google's `sub`, so an email change updates a profile without changing library ownership; matching email addresses never merge separate identities. Sign-out revokes the current browser session; independently issued Google Bearer tokens remain valid until their own expiry.
+
+For configuration details see [Google's setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Automated tests replace Google's verifier at its external boundary; a real Google sign-in requires a configured client ID and a browser check on its authorized origin.
 
 ## Team collaboration
 
@@ -15,7 +41,7 @@ bash scripts/setup.sh --check
 bash scripts/run-dev.sh
 ```
 
-Open http://127.0.0.1:8000/dev and http://127.0.0.1:8000/docs.
+Open http://127.0.0.1:8000/ for the homepage. With Google configured, sign in to reach your library at `/app`. For standalone use without Google, the homepage links to `/dev`. API documentation is at `/docs`.
 
 Manage the application from any terminal:
 
@@ -72,7 +98,7 @@ HTMX 2.0.4 is bundled with its zero-clause BSD license. Source: `https://unpkg.c
 
 See `.env.example`. Defaults: data `data/`, models `models/`, DB `data/openmic.sqlite3`, dev routes enabled, host `127.0.0.1`, port `8000`, no cross-origin access, max upload 104857600 bytes, max duration 900 seconds, job deadline 600 seconds, device `cuda`, worker poll 1 second and worker lease/readiness freshness 30 seconds. Numeric limits must be positive. There is no CPU fallback. `OPENMIC_PIPELINE=fake` explicitly selects a visibly labeled no-AI pipeline for development; it copies source audio to both stems and returns empty lyrics. Never represent fake output as separation.
 
-React origins can be set explicitly: `OPENMIC_CORS_ORIGINS=http://localhost:5173`. No wildcard or credentialed CORS. Host checks restrict the local instance to configured host and loopback names. State-changing browser requests validate Origin; HTML mutations also require a same-site CSRF cookie/header. CORS and the rights acknowledgement are not authentication or ownership verification.
+React origins can be set explicitly: `OPENMIC_CORS_ORIGINS=http://localhost:5173`. No wildcard or credentialed CORS. Host checks restrict the local instance to configured host and loopback names. State-changing browser requests validate Origin; HTML mutations also require a same-site CSRF cookie/header. Google authentication and owner-scoped queries protect account libraries. Cookie-authenticated mutations also require the session CSRF token; browser sessions are same-origin only. The rights acknowledgement is separate from authentication.
 
 ## Optional GPU scheduling
 
@@ -124,7 +150,14 @@ Use **Play phrase** or **Play selected words** for a bounded preview; it stops a
 
 Health 503 with worker offline: start the paired launcher; avoid duplicate workers. GPU unavailable: check `setup.sh --check` in the actual host environment; do not change drivers or force-unload another model. PIPELINE_FAILED: inspect the private attempt log and verify caches/dependencies, then retry in the console. JOB_TIMEOUT: inspect track length and local GPU availability. Artifacts are unavailable until ready. A stale lyric save returns 409; reload explicitly, keeping local edits until you choose to discard them.
 
-This MVP has no authentication, user authorization, rate limiting, TLS, multi-user isolation or automatic retention policy. Add these, proxy/body limits, abuse controls, backup/restore policy and copyright terms before public hosting. There is no user-facing job cancellation or pitch/tempo control. Shared GPU scheduling requires an optional external provider. Do not expose this local developer service publicly.
+Google accounts, server-side sessions and owner isolation are implemented. Public hosting still needs HTTPS, proxy/body limits, rate limiting, abuse controls, a backup/restore policy and copyright terms. Enable authentication and secure cookies before exposing the service. There is no automatic retention policy. There is no user-facing job cancellation or pitch/tempo control. Shared GPU scheduling requires an optional external provider. Do not expose this local developer service publicly.
 
 Git was initialized in place after adding ignore rules. The sandbox exposed an empty read-only `.git` mount, so initialization required host execution. No second repository, commit or remote push was created.
 # OpenMic
+
+
+### Phrase timing and unsaved edits
+
+The phrase timeline above the lyrics shows the previous phrase's end, the current phrase's start/end, and the next phrase's start on one local scale. Drag any visible handle without switching phrases. Handles stop at neighboring phrases and contained words; they do not shift word timing. Merge, add and delete are visible beside the phrase header, and phrase text is directly editable.
+
+All phrase changes accumulate in one draft. Save lyrics commits the entire draft. Links and Back navigation offer Save and leave, Leave without saving, or Cancel; a save error keeps the draft open. Refresh and tab close use the browser's native unsaved-change warning, whose buttons cannot be customized. A per-song draft in this tab's session storage also supports recovery after refresh; it is cleared by a successful save or explicit discard. Session storage may be unavailable or disappear when the tab closes, so use Save lyrics for durable storage.

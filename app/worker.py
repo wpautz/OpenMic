@@ -71,7 +71,7 @@ class Worker:
         if not self.lock:
             raise RuntimeError('Worker lock required')
         with self.db.connect(True) as c:
-            j = c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created_at,id LIMIT 1").fetchone()
+            j = c.execute("SELECT j.*,s.owner FROM jobs j JOIN songs s ON s.id=j.song_id WHERE j.status='queued' ORDER BY j.created_at,j.id LIMIT 1").fetchone()
             if not j:
                 return None
             c.execute("UPDATE jobs SET status='running',stage='separating',started_at=?,heartbeat_at=?,worker_token=? WHERE id=? AND status='queued'", (now(),now(),self.token,j['id']))
@@ -84,7 +84,7 @@ class Worker:
         j = self.claim()
         if not j:
             return False
-        song = self.songs.get(j['song_id'])
+        song = self.songs.get(j['song_id'],owner=j['owner'])
         out = self.songs.storage.song(song['id']) / f'attempt-{j["id"]}'
         out.mkdir()
         previous_stage, stage_start, observed = None, time.monotonic(), {}
@@ -154,10 +154,15 @@ class Worker:
             self.release()
 
 def main():
-    worker = Worker(Config())
+    config=Config()
+    if config.deployment_mode=='project_angel':
+        from app.angel_worker import Worker as DelegationWorker
+        worker=DelegationWorker(config)
+    else:
+        worker=Worker(config)
     def stop(*_):
         worker.stopping.set()
-        worker.pipeline.stop()
+        if hasattr(worker,'pipeline'):worker.pipeline.stop()
     signal.signal(signal.SIGTERM,stop)
     signal.signal(signal.SIGINT,stop)
     try:
