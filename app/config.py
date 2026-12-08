@@ -1,5 +1,6 @@
 import os
 import math
+import platform
 from pathlib import Path
 from dataclasses import dataclass, field
 
@@ -24,10 +25,13 @@ class Config:
     session_seconds: int = field(default_factory=lambda: int(os.getenv('OPENMIC_SESSION_SECONDS', '604800')))
     max_bytes: int = field(default_factory=lambda: int(os.getenv('OPENMIC_MAX_UPLOAD_BYTES', str(100*1024**2))))
     max_seconds: float = field(default_factory=lambda: float(os.getenv('OPENMIC_MAX_AUDIO_SECONDS', '900')))
-    timeout: float = field(default_factory=lambda: float(os.getenv('OPENMIC_JOB_TIMEOUT_SECONDS', '600')))
+    timeout: float = field(default_factory=lambda: float(os.getenv('OPENMIC_JOB_TIMEOUT_SECONDS', '7200' if platform.system() == 'Darwin' else '600')))
     poll: float = field(default_factory=lambda: float(os.getenv('OPENMIC_WORKER_POLL_SECONDS', '1')))
     lease: float = field(default_factory=lambda: float(os.getenv('OPENMIC_WORKER_LEASE_SECONDS', '30')))
-    device: str = field(default_factory=lambda: os.getenv('OPENMIC_DEVICE', 'cuda'))
+    device: str = field(default_factory=lambda: os.getenv('OPENMIC_DEVICE', 'cpu' if platform.system() == 'Darwin' else 'cuda'))
+    separation_device: str = field(default_factory=lambda: os.getenv('OPENMIC_SEPARATION_DEVICE', ''))
+    transcription_device: str = field(default_factory=lambda: os.getenv('OPENMIC_TRANSCRIPTION_DEVICE', ''))
+    transcription_compute_type: str = field(default_factory=lambda: os.getenv('OPENMIC_TRANSCRIPTION_COMPUTE_TYPE', ''))
     pipeline: str = field(default_factory=lambda: os.getenv('OPENMIC_PIPELINE', 'real'))
 
     deployment_mode: str = field(default_factory=lambda: os.getenv('OPENMIC_DEPLOYMENT_MODE','standalone'))
@@ -54,5 +58,12 @@ class Config:
              raise ValueError('OPENMIC_GOOGLE_CLIENT_ID is required when authentication is enabled')
         if not self.gpu_provider.strip():
             raise ValueError('GPU provider must be standalone or an installed provider name')
-        if self.device != 'cuda' or self.pipeline not in ('real', 'fake') or '*' in self.origins:
-            raise ValueError('Only cuda and real/fake pipelines; explicit CORS origins required')
+        self.separation_device = self.separation_device or self.device
+        self.transcription_device = self.transcription_device or ('cpu' if self.device == 'mps' else self.device)
+        self.transcription_compute_type = self.transcription_compute_type or ('float16' if self.transcription_device == 'cuda' else 'int8')
+        if self.separation_device not in ('cpu', 'cuda', 'mps') or self.transcription_device not in ('cpu', 'cuda'):
+            raise ValueError('Unsupported separation/transcription device')
+        if self.transcription_compute_type not in ('int8', 'float32', 'float16', 'int8_float32', 'int8_float16'):
+            raise ValueError('Unsupported transcription compute type')
+        if self.device not in ('cpu', 'cuda', 'mps') or self.pipeline not in ('real', 'fake') or '*' in self.origins:
+            raise ValueError('Only cpu/cuda/mps and real/fake pipelines; explicit CORS origins required')

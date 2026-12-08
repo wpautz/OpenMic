@@ -14,50 +14,33 @@ from app.config import Config, ROOT
 from app.startup import check
 
 
-def identity(pid):
-    try:
-        fields = Path(f'/proc/{int(pid)}/stat').read_text().rsplit(')', 1)[1].split()
-        if fields[0] == 'Z':
-            return None
-        return {'pid': int(pid), 'start': fields[19]}
-    except (OSError, ValueError, IndexError):
-        return None
-
-
-def alive(record):
-    return bool(record and identity(record['pid']) == record)
+from app.processes import identity, alive, stop_group, command_matches
+import psutil
 
 
 def belongs(pid, role, config):
+    modules = {'worker': 'app.worker', 'supervisor': 'app.lifecycle', 'api': 'uvicorn'}
+    if not command_matches(pid, {modules[role]}):
+        return False
     try:
-        proc = Path(f'/proc/{pid}')
-        if (proc/'cwd').resolve() != ROOT:
+        proc = psutil.Process(pid)
+        args = proc.cmdline()
+        if role == 'supervisor' and args[3:4] != ['supervise']:
             return False
-        args = (proc/'cmdline').read_bytes().split(b'\0')
-        args = [a.decode() for a in args if a]
-        signatures = {'worker': ['-m','app.worker'], 'supervisor': ['-m','app.lifecycle','supervise'], 'api': ['-m','uvicorn','app.main:app']}
-        signature = signatures[role]
-        if args[1:1+len(signature)] != signature or Path(args[0]).name not in ('python','python3','python3.13'):
+        if role == 'api' and args[3:4] != ['app.main:app']:
             return False
-        env = dict(item.split(b'=',1) for item in (proc/'environ').read_bytes().split(b'\0') if b'=' in item)
-        data = Path(env.get(b'OPENMIC_DATA_DIR', b'data').decode())
-        if not data.is_absolute():
-            data = ROOT/data
-        return data.resolve() == config.data
-    except (OSError, ValueError, IndexError, KeyError):
+        data = Path(proc.environ().get('OPENMIC_DATA_DIR', 'data'))
+        return (data if data.is_absolute() else ROOT / data).resolve() == config.data
+    except (psutil.Error, OSError):
         return False
 
 
 def managed(config):
     records = []
-    # Discovery also adopts the original shell launcher, which had no PID file.
-    for proc in Path('/proc').iterdir():
-        if not proc.name.isdigit():
-            continue
-        pid = int(proc.name)
-        for role in ('supervisor','worker','api'):
-            if belongs(pid, role, config):
-                record = identity(pid)
+    for proc in psutil.process_iter():
+        for role in ('supervisor', 'worker', 'api'):
+            if belongs(proc.pid, role, config):
+                record = identity(proc.pid)
                 if record:
                     records.append(dict(record, role=role))
                 break
@@ -110,20 +93,7 @@ def stop_inference(config):
         if marker.is_symlink() or not marker.resolve().is_relative_to(config.data):
             continue
         child = json.loads(marker.read_text())
-        # Durable markers contain PID and Linux start time, preventing PID reuse.
-        if alive(child):
-            proc = Path(f'/proc/{child["pid"]}')
-            args = (proc/'cmdline').read_bytes().split(b'\0')
-            if (proc/'cwd').resolve()!=ROOT or args[1:3] not in ([b'-m',b'demucs'],[b'-m',b'app.transcribe']):
-                raise RuntimeError('Unrecognized inference child; restart aborted')
-            for sig, seconds in ((signal.SIGTERM,5),(signal.SIGKILL,5)):
-                if alive(child):
-                    os.killpg(child['pid'],sig)
-                    deadline=time.monotonic()+seconds
-                    while alive(child) and time.monotonic()<deadline:
-                        time.sleep(.1)
-            if alive(child):
-                raise RuntimeError('Inference child has not exited; restart aborted')
+        stop_group(child)
         marker.unlink(missing_ok=True)
 
 

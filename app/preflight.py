@@ -15,10 +15,14 @@ def main():
     if '--download' in sys.argv:
         os.environ.pop('HF_HUB_OFFLINE',None)
         os.environ.pop('TRANSFORMERS_OFFLINE',None)
-        from demucs.pretrained import get_model
-        from faster_whisper.utils import download_model
-        get_model('htdemucs')
-        download_model('large-v3',output_dir=str(config.models/'whisper/large-v3'))
+        from app.local_models import download
+        download(config)
+    if '--verify-models' in sys.argv:
+        from app.local_models import verify
+        checks = verify(config.models)
+        print(json.dumps({'model_integrity': checks}, indent=2))
+        if not all(checks.values()):
+            raise SystemExit(1)
     result = preflight(config, gpu_access=config.gpu_provider == 'standalone')
     if config.pipeline != 'fake' and config.gpu_provider != 'standalone':
         from app.gpu import load_provider, GpuAccessError

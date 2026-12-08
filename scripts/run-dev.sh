@@ -2,5 +2,5 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-if [[ -f .env ]]; then set -a; source .env; set +a; fi
+source "$ROOT/scripts/env.sh"
 exec .venv/bin/python -m app.lifecycle "${@:-run}"

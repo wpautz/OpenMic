@@ -40,14 +40,8 @@ class Worker:
             if marker.is_symlink():
                 raise RuntimeError('Unsafe child recovery marker')
             child = json.loads(marker.read_text())
-            proc = Path(f'/proc/{int(child["pid"])}/stat')
-            if proc.exists() and proc.read_text().split()[21] == child['start']:
-                os.killpg(child['pid'], signal.SIGTERM)
-                until = time.monotonic()+5
-                while proc.exists() and time.monotonic() < until:
-                    time.sleep(.1)
-                if proc.exists():
-                    os.killpg(child['pid'], signal.SIGKILL)
+            from app.processes import stop_group
+            stop_group(child)
             marker.unlink()
         with self.db.connect(True) as c:
             c.execute("UPDATE songs SET status='failed',updated_at=? WHERE current_job_id IN (SELECT id FROM jobs WHERE status='running')", (now(),))
@@ -162,7 +156,8 @@ def main():
         worker=Worker(config)
     def stop(*_):
         worker.stopping.set()
-        if hasattr(worker,'pipeline'):worker.pipeline.stop()
+        # Inference's guarded heartbeat observes this event and performs cleanup.
+        # Avoid re-entering process creation/cleanup from a signal handler.
     signal.signal(signal.SIGTERM,stop)
     signal.signal(signal.SIGINT,stop)
     try:

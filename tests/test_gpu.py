@@ -266,9 +266,9 @@ def test_descendant_is_stopped_after_leader_exits(config, tmp_path):
         'Path(sys.argv[1]).write_text(str(p.pid))'
     )
     pipeline.run_child([sys.executable, '-c', program, str(pid_file)], tmp_path, time.monotonic()+5, lambda: None)
-    from pathlib import Path
-    proc = Path('/proc')/pid_file.read_text()/'stat'
-    assert not proc.exists() or proc.read_text().rsplit(')', 1)[1].split()[0] in ('Z', 'X')
+    import psutil
+    pid = int(pid_file.read_text())
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
 
 
 def test_pipeline_publishes_word_envelope_and_preserves_raw(config, tmp_path, monkeypatch):

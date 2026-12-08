@@ -17,9 +17,11 @@ def migrate(db):
 
 class Delegator:
     def __init__(self,config,db,city=None):
-        from angel_openmic.municipal import Municipality
         self.config,self.db=config,db
-        self.city=city or Municipality(config.city_hall_url,os.environ[config.city_token_env])
+        if city is None:
+            from angel_openmic.municipal import Municipality
+            city = Municipality(config.city_hall_url,os.environ[config.city_token_env])
+        self.city = city
         migrate(db)
 
     def once(self):

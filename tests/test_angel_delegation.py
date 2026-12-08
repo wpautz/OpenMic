@@ -73,7 +73,7 @@ def test_project_mode_rejects_missing_credentials(monkeypatch):
 
 
 def test_revoked_application_grant_is_an_explicit_job_failure(app_state):
-    from angel_openmic.municipal import MunicipalError
+    MunicipalError = pytest.importorskip("angel_openmic.municipal", reason="Optional Project Angel adapter is not installed").MunicipalError
     cfg,db,songs,song,job=app_state
     class Refused:
         def call(self,*a,**kw):raise MunicipalError(403)

@@ -32,6 +32,19 @@ For configuration details see [Google's setup guide](https://developers.google.c
 
 New to GitHub? Follow the [beginner collaboration guide](docs/github-beginners-guide.md) for cloning, branches, commits, pull requests and reviews.
 
+## Apple Silicon Mac
+
+For local macOS installation and verified runtime details, see [Mac setup and acceptance](docs/macos.md). This MacBook uses Metal for Demucs separation and CPU int8 for Whisper large-v3 transcription; processing and model storage are local.
+
+```bash
+bash scripts/install-macos.sh --install
+bash scripts/install-macos.sh --download-models
+bash scripts/install-macos.sh --check
+bash scripts/run-dev.sh start
+```
+
+Open http://127.0.0.1:8000/dev for standalone use. The Mac installer uses native Python 3.12 and its own hash-locked dependencies; the CUDA environment described below applies to Linux. Local configuration defaults to standalone access; Google sign-in remains optional.
+
 ## Start
 
 ```bash
@@ -74,7 +87,7 @@ Use `./openmic --help` to manage songs, generation jobs, lyrics, and downloads t
 
 Every command has `--help`; `--json` provides structured output for scripts and future AI agents. See the [CLI guide](docs/cli.md) for commands, lyric editing, errors, and the agent contract.
 
-## Setup and preserved dependencies
+## Linux CUDA setup and preserved dependencies
 
 The working baseline is frozen in `requirements-ai.lock.txt`; `requirements.lock.txt` remains unchanged. `requirements-environment.lock.txt` records the complete environment after adding web/test dependencies. Python is 3.13.5. AI baseline: torch/torchaudio 2.6.0+cu124, NumPy 2.2.6, Demucs 4.0.1, faster-whisper 1.1.1, CTranslate2 4.6.0, PyAV 14.2.0, SoundFile 0.14.0, requests 2.34.2, cuBLAS 12.4.5.8 and cuDNN 9.1.0.70.
 
@@ -96,7 +109,7 @@ HTMX 2.0.4 is bundled with its zero-clause BSD license. Source: `https://unpkg.c
 
 ## Configuration
 
-See `.env.example`. Defaults: data `data/`, models `models/`, DB `data/openmic.sqlite3`, dev routes enabled, host `127.0.0.1`, port `8000`, no cross-origin access, max upload 104857600 bytes, max duration 900 seconds, job deadline 600 seconds, device `cuda`, worker poll 1 second and worker lease/readiness freshness 30 seconds. Numeric limits must be positive. There is no CPU fallback. `OPENMIC_PIPELINE=fake` explicitly selects a visibly labeled no-AI pipeline for development; it copies source audio to both stems and returns empty lyrics. Never represent fake output as separation.
+See `.env.example`. Defaults: data `data/`, models `models/`, DB `data/openmic.sqlite3`, dev routes enabled, host `127.0.0.1`, port `8000`, no cross-origin access, max upload 104857600 bytes, max duration 900 seconds, job deadline 600 seconds, device `cuda` on Linux (`cpu` on macOS without an installer profile), worker poll 1 second and worker lease/readiness freshness 30 seconds. Numeric limits must be positive. CPU processing can be selected explicitly; the Mac installer selects MPS separation and CPU transcription. Unsupported explicit devices fail readiness checks. `OPENMIC_PIPELINE=fake` explicitly selects a visibly labeled no-AI pipeline for development; it copies source audio to both stems and returns empty lyrics. Never represent fake output as separation.
 
 React origins can be set explicitly: `OPENMIC_CORS_ORIGINS=http://localhost:5173`. No wildcard or credentialed CORS. Host checks restrict the local instance to configured host and loopback names. State-changing browser requests validate Origin; HTML mutations also require a same-site CSRF cookie/header. Google authentication and owner-scoped queries protect account libraries. Cookie-authenticated mutations also require the session CSRF token; browser sessions are same-origin only. The rights acknowledgement is separate from authentication.
 

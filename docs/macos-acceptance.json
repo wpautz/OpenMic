@@ -1,0 +1,211 @@
+{
+  "date": "2026-12-08",
+  "host": "Apple M4 Pro, 24 GiB, macOS 27.0.1",
+  "python_tests": {
+    "passed": 97,
+    "skipped": 1,
+    "skip_reason": "Optional external Project Angel municipal adapter"
+  },
+  "node_suites": [
+    "player",
+    "editor",
+    "auth"
+  ],
+  "clean_hash_locked_install": true,
+  "browser_review": "Native browser automation unavailable; interactive visual/listening review not completed",
+  "runs": {
+    "latest": {
+      "passed": true,
+      "fixture": "openmic-daisy.wav",
+      "runtime": {
+        "ready": true,
+        "mode": "real",
+        "gpu": "Apple Metal",
+        "checks": {
+          "ffmpeg": true,
+          "ffprobe": true,
+          "demucs_checkpoint": true,
+          "whisper_files": true,
+          "mps": true,
+          "transcription_compute_type": true,
+          "audio_backend": true
+        },
+        "hardware": "Apple M4 Pro",
+        "separation_device": "mps",
+        "transcription_device": "cpu",
+        "compute_type": "int8"
+      },
+      "words": 21,
+      "elapsed_seconds": 52.589037625002675,
+      "metadata": {
+        "separation_seconds": 8.275434791983571,
+        "transcription_seconds": 39.69918445899384,
+        "total_seconds": 48.3111579589895,
+        "peak_child_rss_bytes": 3494248448,
+        "demucs_model": "htdemucs",
+        "whisper_model": "large-v3",
+        "device": "mps",
+        "separation_device": "mps",
+        "transcription_device": "cpu",
+        "transcription_compute_type": "int8",
+        "mode": "real",
+        "language": "en",
+        "source_duration": 134.509705,
+        "transcription_duration": 134.5096875,
+        "duration_difference": -1.7499999984238457e-05,
+        "segments": 5,
+        "words": 21,
+        "warnings": [],
+        "packages": {
+          "torch": "2.6.0",
+          "torchaudio": "2.6.0",
+          "demucs": "4.0.1",
+          "faster-whisper": "1.1.1",
+          "ctranslate2": "4.6.0",
+          "av": "14.2.0",
+          "soundfile": "0.13.1"
+        }
+      },
+      "checks": [
+        "real_inference",
+        "stems_decode",
+        "range_playback",
+        "lyric_schema",
+        "save",
+        "song_page",
+        "restart_persistence",
+        "export",
+        "delete"
+      ]
+    },
+    "cpu-spoken": {
+      "passed": true,
+      "fixture": "openmic-spoken.wav",
+      "runtime": {
+        "ready": true,
+        "mode": "real",
+        "gpu": null,
+        "checks": {
+          "ffmpeg": true,
+          "ffprobe": true,
+          "demucs_checkpoint": true,
+          "whisper_files": true,
+          "transcription_compute_type": true,
+          "audio_backend": true
+        },
+        "hardware": "Apple M4 Pro",
+        "separation_device": "cpu",
+        "transcription_device": "cpu",
+        "compute_type": "int8"
+      },
+      "words": 39,
+      "elapsed_seconds": 27.017556458013132,
+      "metadata": {
+        "separation_seconds": 6.606151750020217,
+        "transcription_seconds": 12.658715749974363,
+        "total_seconds": 20.58162650000304,
+        "peak_child_rss_bytes": 3635920896,
+        "demucs_model": "htdemucs",
+        "whisper_model": "large-v3",
+        "device": "cpu",
+        "separation_device": "cpu",
+        "transcription_device": "cpu",
+        "transcription_compute_type": "int8",
+        "mode": "real",
+        "language": "en",
+        "source_duration": 12.331746,
+        "transcription_duration": 12.33175,
+        "duration_difference": 3.999999998782755e-06,
+        "segments": 3,
+        "words": 39,
+        "warnings": [
+          "Expanded line 3 boundaries to include aligned words"
+        ],
+        "packages": {
+          "torch": "2.6.0",
+          "torchaudio": "2.6.0",
+          "demucs": "4.0.1",
+          "faster-whisper": "1.1.1",
+          "ctranslate2": "4.6.0",
+          "av": "14.2.0",
+          "soundfile": "0.13.1"
+        }
+      },
+      "checks": [
+        "real_inference",
+        "stems_decode",
+        "range_playback",
+        "lyric_schema",
+        "save",
+        "song_page",
+        "restart_persistence",
+        "export",
+        "delete"
+      ]
+    },
+    "instrumental": {
+      "passed": true,
+      "fixture": "openmic-tone.wav",
+      "runtime": {
+        "ready": true,
+        "mode": "real",
+        "gpu": "Apple Metal",
+        "checks": {
+          "ffmpeg": true,
+          "ffprobe": true,
+          "demucs_checkpoint": true,
+          "whisper_files": true,
+          "mps": true,
+          "transcription_compute_type": true,
+          "audio_backend": true
+        },
+        "hardware": "Apple M4 Pro",
+        "separation_device": "mps",
+        "transcription_device": "cpu",
+        "compute_type": "int8"
+      },
+      "words": 4,
+      "elapsed_seconds": 19.981642083032057,
+      "metadata": {
+        "separation_seconds": 2.651664582954254,
+        "transcription_seconds": 10.016348332981579,
+        "total_seconds": 13.943275250028819,
+        "peak_child_rss_bytes": 3426058240,
+        "demucs_model": "htdemucs",
+        "whisper_model": "large-v3",
+        "device": "mps",
+        "separation_device": "mps",
+        "transcription_device": "cpu",
+        "transcription_compute_type": "int8",
+        "mode": "real",
+        "language": "nn",
+        "source_duration": 8.0,
+        "transcription_duration": 8.0,
+        "duration_difference": 0.0,
+        "segments": 1,
+        "words": 4,
+        "warnings": [],
+        "packages": {
+          "torch": "2.6.0",
+          "torchaudio": "2.6.0",
+          "demucs": "4.0.1",
+          "faster-whisper": "1.1.1",
+          "ctranslate2": "4.6.0",
+          "av": "14.2.0",
+          "soundfile": "0.13.1"
+        }
+      },
+      "checks": [
+        "real_inference",
+        "stems_decode",
+        "range_playback",
+        "lyric_schema",
+        "save",
+        "song_page",
+        "restart_persistence",
+        "export",
+        "delete"
+      ]
+    }
+  }
+}

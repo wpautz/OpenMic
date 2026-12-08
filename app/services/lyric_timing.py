@@ -32,4 +32,5 @@ def generated_lyrics(raw, duration):
                     warnings.append('Clamped <=50ms word end rounding to audio duration')
         document['segments'][index] = segment.model_dump()
     # Ordering, text agreement, containment and duration limits remain strict.
-    return Lyrics.model_validate({**document, 'duration': duration, 'revision': 1}), warnings
+    return Lyrics.model_validate({'duration': duration, 'language': document['language'],
+                                 'segments': document['segments'], 'revision': 1}), warnings
